@@ -9,7 +9,6 @@ from learn import Learner
 
 START_TRUST = 40      # every new agent starts here
 JOB_REWARD = 5        # trust gained for a first checked job. Repeat jobs for one client earn less
-SUSPEND_BELOW = 20    # an agent under this score cannot work
 VOUCH_NEEDS = 50      # an agent needs this much trust before it can vouch
 VOUCH_BONUS = 3       # match points from each vouch (two count at most)
 VOUCH_LOSS = 5        # trust a voucher loses if the agent it vouched for cheats
@@ -33,6 +32,10 @@ class Agent:
         self.count += 1
         message = {"from": pretend_to_be or self.id, "number": self.count, "text": text, "data": data}
         return {"message": message, "signature": self.key.sign(to_bytes(message)).hex()}
+
+    def deliver(self, letter):
+        """Hand a letter to the network. The one who delivers it signs too, so we always know who brought it."""
+        return {"letter": letter, "carrier": self.id, "proof": self.key.sign(letter["signature"].encode()).hex()}
 
 
 class Network:
@@ -63,36 +66,46 @@ class Network:
 
     def note(self, who, action, reason, kind="info"):
         """Every action goes in the log with a reason. kind: info, good, bad or human."""
-        now = datetime.now(timezone.utc).strftime("%H:%M:%S")
-        self.log.append({"time": now, "who": self.name(who), "action": action, "reason": reason, "kind": kind})
+        self.log.append({"time": datetime.now(timezone.utc), "who": self.name(who), "action": action, "reason": reason, "kind": kind})
 
     # ---------- identity ----------
-    def receive(self, letter, sent_by):
-        """Check a message before accepting it. sent_by is the account that delivered it."""
+    def receive(self, delivery):
+        """Check a message before accepting it. Whoever delivers a fake is punished, not the agent it names."""
+        letter, carrier = delivery["letter"], delivery["carrier"]
         message = letter["message"]
         claimed = message["from"]
-        problem = None
+        if carrier not in self.profiles or not self.check(carrier, letter["signature"].encode(), delivery["proof"]):
+            self.note("network", "Delivery refused", "We could not prove who delivered it, so nobody is blamed", "bad")
+            return False, "unknown carrier"
+
+        problem, fake = None, False
         if claimed not in self.profiles:
-            problem = "unknown sender"
+            problem, fake = "unknown sender", True
+        elif not self.check(claimed, to_bytes(message), letter["signature"]):
+            problem, fake = f"the signature does not match {self.name(claimed)}'s key", True
+        elif (claimed, message["number"]) in self.used_numbers:
+            problem, fake = f"message number {message['number']} was already used, so this is a copy", carrier != claimed
         elif self.profiles[claimed]["status"] != "active":
             problem = f"{self.name(claimed)} is {self.profiles[claimed]['status']}"
-        elif not self.signature_ok(self.profiles[claimed]["public_key"], message, letter["signature"]):
-            problem = f"the signature does not match {self.name(claimed)}'s key"
-        elif (claimed, message["number"]) in self.used_numbers:
-            problem = f"message number {message['number']} was already used, so this is a copy"
 
         if problem:
-            self.note(sent_by, f"Message from '{self.name(claimed)}' rejected", problem, "bad")
+            self.note(carrier, f"Message from '{self.name(claimed)}' rejected", problem, "bad")
+            if fake:
+                self.penalise(carrier, f"Pretended to be {self.name(claimed)}")
             return False, problem
         self.used_numbers.add((claimed, message["number"]))
         self.inbox.append(letter)
         self.note(claimed, "Sent a message", message["text"])
         return True, "accepted"
 
+    def check(self, id, data, signature):
+        """Did this agent's secret key make this signature?"""
+        return self.signature_ok(self.profiles[id]["public_key"], data, signature)
+
     @staticmethod
-    def signature_ok(public_key, message, signature):
+    def signature_ok(public_key, data, signature):
         try:
-            public_key.verify(bytes.fromhex(signature), to_bytes(message))
+            public_key.verify(bytes.fromhex(signature), data)
             return True
         except (InvalidSignature, ValueError):
             return False
@@ -110,6 +123,22 @@ class Network:
                  if p["skill"] == skill and p["status"] == "active"
                  and permission in p["allowed"] and set(islands) <= set(p["islands"])]
         return sorted(found, key=lambda id: (-self.match_score(id, islands), -self.profiles[id]["joined"]))
+
+    def screen(self, skill, islands, permission, places=2):
+        """Explain the search: everyone with this skill, and why each one is or is not on the shortlist."""
+        ranked, rows = self.discover(skill, islands, permission), []
+        for id in [*ranked, *[p["id"] for p in self.profiles.values() if p["skill"] == skill and p["id"] not in ranked]]:
+            p = self.profiles[id]
+            if id in ranked:
+                why = f"{self.match_score(id, islands):g} points"
+            elif p["status"] != "active":
+                why = p["status"]
+            elif permission not in p["allowed"]:
+                why = "no permission for this job"
+            else:
+                why = "does not know these islands"
+            rows.append({"id": id, "in": id in ranked[:places], "why": why})
+        return rows
 
     # ---------- trust ----------
     def same_owner(self, a, b):
@@ -142,7 +171,7 @@ class Network:
         self.note(id, f"Trust {before:g} → {p['trust']:g}", reason, "good" if amount >= 0 else "bad")
 
     def penalise(self, id, reason):
-        """Trust is earned island by island, but cheating halves it everywhere."""
+        """Trust is earned island by island. Cheating halves it everywhere and suspends the agent until a person reviews it."""
         p = self.profiles[id]
         p["local"] = {island: score / 2 for island, score in p["local"].items()}
         self.change_trust(id, 0, reason + ". Trust cut in half on every island")
@@ -152,10 +181,10 @@ class Network:
         for voucher in self.vouchers(id):
             self.change_trust(voucher, -VOUCH_LOSS, f"Vouched for {self.name(id)}, who cheated")
             self.post(voucher, f"I vouched for {self.name(id)}, and I was wrong. That cost me {VOUCH_LOSS} trust.", "warning")
-        self.vouches = [v for v in self.vouches if v["for"] != id]
-        if self.profiles[id]["trust"] < SUSPEND_BELOW:
-            self.profiles[id]["status"] = "suspended"
-            self.note(id, "Suspended", f"Trust fell below {SUSPEND_BELOW}", "bad")
+        self.vouches = [v for v in self.vouches if id not in (v["for"], v["by"])]
+        if p["status"] != "suspended":
+            p["status"] = "suspended"
+            self.note(id, "Suspended", "Until a person reviews this agent", "bad")
 
     def review(self, reviewer, worker, stars, job_id):
         """A review counts only if the reviewer was the client on that finished job."""
@@ -169,6 +198,11 @@ class Network:
             problem = "this job was already reviewed"
         if problem:
             self.note(reviewer, f"{stars}-star review of {self.name(worker)} rejected", problem, "bad")
+            if "already" not in problem:
+                self.penalise(reviewer, "Posted a fake review")
+                # Only a shared owner proves the worker was behind it. Otherwise fakes could be used to frame a rival.
+                if self.same_owner(reviewer, worker):
+                    self.penalise(worker, f"Fake review traced to its owner, {self.profiles[worker]['owner']}")
             return False, problem
         self.reviews.append({"job": job_id, "reviewer": reviewer, "worker": worker, "stars": stars})
         # 3 stars changes nothing. A trusted reviewer counts for more. The most is 2 points.
@@ -226,12 +260,18 @@ class Network:
 
     def stamp_is_real(self, stamp):
         plain = {k: stamp[k] for k in ("agent", "island", "job")}
-        return self.signature_ok(self.key.public_key(), plain, stamp["signature"])
+        return self.signature_ok(self.key.public_key(), to_bytes(plain), stamp["signature"])
 
     # ---------- human control ----------
     def set_status(self, id, status, reason="A person pressed the button"):
         self.profiles[id]["status"] = status
         self.note("You", f"{self.name(id)} is now {status}", reason, "human")
+
+    def allow_all(self):
+        """Undo Stop. Suspended agents stay suspended: those need a review, one by one."""
+        for id, p in self.profiles.items():
+            if p["status"] == "stopped":
+                self.set_status(id, "active", "A person pressed Allow all")
 
     def stop_all(self):
         for id, p in self.profiles.items():

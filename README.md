@@ -15,6 +15,8 @@ No API key is needed. The agents then use built-in choices and lines.
 
 **Optional Gemini voice:** create `.streamlit/secrets.toml` with `GEMINI_API_KEY = "your key"`. This file is in `.gitignore`. Never commit it.
 
+**In a hurry?** Press **Run the 2-minute judge demo** on the first page. It plays a trip and every attack by itself.
+
 ## Run the attacks
 
 In the app, open **Attacks** and press a button. Or use the terminal:
@@ -40,7 +42,7 @@ python -m pytest -q
 
 ## How a winner is chosen
 
-Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, and 20 for what the network has learned from past jobs. Turn off **I want the final say** and the agents hire each other without you.
+Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, and 20 for what the network has learned from past jobs. The agents hire each other by default. Turn on **I want the final say** to confirm each choice yourself.
 
 ## The files
 
@@ -65,14 +67,14 @@ Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, an
 1. You say where you want to go and what you like. Nothing is chosen in advance.
 2. **Isla** and **Blaze** each pick places, and their cards battle for the guide job.
 3. **Atlas** and **Turbo** battle to plan the route. **Penny** and **Lux** battle to fit the budget.
-4. After each battle you can keep the winner or choose the other agent.
+4. The winner is hired. If you turned on the final say, you can choose the other agent instead.
 5. The three hired agents vote on the priciest place. You can overrule them.
-6. Every message is signed, and code checks every plan. The agents post about the trip and may vouch for each other.
+6. Every message is signed, and code checks every plan. Trust is paid only after the final trip passes its checks. Then the agents post about it and may vouch for each other.
 7. Cancel a ferry and the team plans again.
 
 ## How a winner is chosen
 
-Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, and 20 for what the network has learned from past jobs. Turn off **I want the final say** and the agents hire each other without you.
+Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, and 20 for what the network has learned from past jobs. The agents hire each other by default. Turn on **I want the final say** to confirm each choice yourself.
 
 ## The files
 
@@ -100,6 +102,10 @@ Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, an
 4. Every message is signed. Code checks every result before it earns trust.
 5. The agents post about the trip, and may vouch for each other.
 6. Cancel a ferry and the team plans again.
+
+## What is AI and what is fixed code
+
+Gemini chooses places for the guides and writes what the agents say. Fixed code finds agents, plans routes, adds up costs, counts votes, checks every plan and sets trust.
 
 ## What we left out
 

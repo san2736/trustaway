@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import ai
 from festara import ISLANDS, PLACES, STAYS, rating
 from network import VOUCH_NEEDS
-from trip import (budget_fit, build_route, check_budget, check_picks, check_route, comfort, fit_budget, guide_fit,
+from trip import (add_up, budget_fit, build_route, check_budget, check_picks, check_route, comfort, fit_budget, guide_fit,
                   pick_places, planner_fit, stops_per_day)
 
 PERSONAS = {
@@ -25,6 +25,7 @@ BAD_GUIDES, LINES = {}, {}      # attacks.py adds Slick's way of working here
 # ---------- the contest ----------
 def contest(net, agents, trip, skill, permission, finder, do_work, check, fit):
     """The two best-ranked agents each make a real plan. Bad plans are thrown out, and the next agent steps in."""
+    screening = net.screen(skill, trip["islands"], permission)
     found = net.discover(skill, trip["islands"], permission)
     found = [id for id in found if id in trip["ask_for"]] or found      # the client asked for an agent by name
     where = ", ".join(ISLANDS[i]["name"] for i in trip["islands"])
@@ -37,7 +38,7 @@ def contest(net, agents, trip, skill, permission, finder, do_work, check, fit):
         if len(entries) == 2:
             break
         work, line = early.get(id) or do_work(id)
-        accepted, _ = net.receive(agents[id].write(line, work), sent_by=id)
+        accepted, _ = net.receive(agents[id].deliver(agents[id].write(line, work)))
         if not accepted:
             continue
         problems = check(work)
@@ -58,8 +59,8 @@ def contest(net, agents, trip, skill, permission, finder, do_work, check, fit):
                       "Learned": LEARNED_PART * net.learner.score(e["id"], found)}
         e["total"] = round(sum(e["parts"].values()), 1)
     entries.sort(key=lambda e: -e["total"])
-    trip["contest"] = {"skill": skill, "finder": finder, "entries": entries, "post": post, "winner": None}
-    net.note(finder, f"Recommends {net.name(entries[0]['id'])} as {JOB_TITLES[skill]}",
+    trip["contest"] = {"skill": skill, "finder": finder, "entries": entries, "post": post, "winner": None, "screening": screening}
+    net.note(finder, f"Found the best {JOB_TITLES[skill]}: {net.name(entries[0]['id'])}",
              " against ".join(f"{net.name(e['id'])} {e['total']:g}" for e in entries))
     if not trip["show_battle"] or len(entries) == 1:
         choose(net, trip, entries[0]["id"], by_you=False)
@@ -76,7 +77,7 @@ def why_winner(net, trip, c):
         return f"It was almost a tie. {name} won by a whisker."
     return {"Trust": f"{name} has more trust on your islands than {rival}.",
             "Fit": f'You asked for "{asked}", and {name}\'s plan fits that better.' if asked else f"{name}'s plan fits your interests and budget better.",
-            "Learned": f"{name}'s past jobs went better, and the network remembers."}[top]
+            "Learned": f"{name}'s earlier jobs went better, counting the practice trips everyone starts with."}[top]
 
 
 def choose(net, trip, id, by_you=True):
@@ -85,7 +86,6 @@ def choose(net, trip, id, by_you=True):
     skill, winner = c["skill"], next(e for e in c["entries"] if e["id"] == id)
     if net.profiles[id]["status"] != "active":
         raise RuntimeError(f"{net.name(id)} is {net.profiles[id]['status']} and cannot be hired.")
-    job = net.finish_job(trip["client"], id, skill, trip["islands"], [])
     if by_you:
         for e in c["entries"]:
             net.learner.add(e["id"], 1 if e["id"] == id else 0)     # your pick is a win, the other a loss
@@ -97,7 +97,7 @@ def choose(net, trip, id, by_you=True):
     c["winner"] = id
     trip["history"].append(c)
     trip["contest"] = None
-    trip[RESULT[skill]], trip["team"][skill], trip["job_ids"][skill] = winner["work"], id, job["id"]
+    trip[RESULT[skill]], trip["team"][skill], trip["owed"] = winner["work"], id, trip["owed"] | {skill}
     trip["chat"].append({"who": id, "text": winner["line"], "ok": True, "problems": []})
 
 
@@ -131,7 +131,7 @@ def pick_with_ai(trip, id):
 def guide_step(net, agents, trip):
     def work(id):
         return (BAD_GUIDES[id](trip), LINES[id]) if id in BAD_GUIDES else pick_with_ai(trip, id)
-    contest(net, agents, trip, "guide", "choose places", trip["client"], work,
+    contest(net, agents, trip, "guide", "choose places", "network", work,
             lambda picks: check_picks(trip, picks), lambda picks: guide_fit(trip, picks))
 
 
@@ -171,7 +171,10 @@ def write_vote(trip):
     price, id, day = max(stops, key=lambda s: s[0])
     name, share = PLACES[id]["name"], round(100 * price / trip["budget"])
     better_bed = any(stay != max(STAYS[i], key=STAYS[i].get) for i, stay in plan["stays"].items())
-    votes = [(team["guide"], True, {"isla": f"{name}? My heart says yes!", "blaze": f"{name} is LEGENDARY. It stays!"}.get(team["guide"], "Whatever you like, my friends."))]
+    scary = team["guide"] == "isla" and PLACES[id]["interest"] == "thrills"
+    line = {"isla": f"{name}? My knees are shaking. Please, no." if scary else f"{name}? My heart says yes!",
+            "blaze": f"{name} is LEGENDARY. It stays!"}.get(team["guide"], "Whatever you like, my friends.")
+    votes = [(team["guide"], not scary, line)]
     if team["planner"] == "atlas":
         full = len(day["stops"]) >= 3
         votes.append(("atlas", not full, "That day already has three stops. We need to breathe." if full else "There is room that day. I approve."))
@@ -194,28 +197,61 @@ def team_talk(net, trip):
     with ThreadPoolExecutor() as pool:
         vote, posts = pool.submit(write_vote, trip), pool.submit(write_posts, net, trip)
         vote, posts = vote.result(), posts.result()
-    trip["vote"], trip["talked"] = vote, True
+    trip["vote"], trip["posts"], trip["talked"] = vote, posts, True
     for who, yes, line in vote["votes"] if vote else []:
         net.note(who, f"Voted to {'keep' if yes else 'cut'} {PLACES[vote['place']]['name']}", line)
-    become_friends(net, trip, posts)
 
 
-def settle_vote(net, agents, trip, keep):
-    """Carry out the vote. If the place is cut, the same team plans again without it."""
+def what_changed(old, new):
+    """Every difference between two plans, in plain words."""
+    before, after = [[s["place"] for d in p["days"] for s in d["stops"]] for p in (old, new)]
+    lines = [f"Removed: {PLACES[p]['name']}" for p in before if p not in after]
+    lines += [f"Added: {PLACES[p]['name']}" for p in after if p not in before]
+    lines += [f"Bed on {ISLANDS[i]['name']}: {old['stays'][i]} → {stay}" for i, stay in new["stays"].items() if stay != old["stays"][i]]
+    old_order, order = [list(dict.fromkeys(d["island"] for d in p["days"])) for p in (old, new)]
+    if old_order != order:
+        lines.append("New island order: " + ", ".join(ISLANDS[i]["name"] for i in order))
+    return lines + [f"Total: {old['cost']['total']:,} → {new['cost']['total']:,} shells"]
+
+
+def cut_place(net, agents, trip, id):
+    """Take out one place and nothing else. The budget agent signs the new total."""
+    old, budget = trip["plan"], trip["team"]["budget"]
+    days = [{**d, "stops": [s for s in d["stops"] if s["place"] != id]} for d in old["days"]]
+    trip["picks"] = [p for p in trip["picks"] if p != id]
+    trip["route"], trip["plan"] = days, {**old, "days": days, "cost": add_up(days, old["stays"])}
+    trip["changes"] = what_changed(old, trip["plan"])
+    line = f"New total: {trip['plan']['cost']['total']:,} shells. I removed {PLACES[id]['name']} and changed nothing else."
+    net.receive(agents[budget].deliver(agents[budget].write(line, trip["plan"])))
+    for c in trip["chat"]:
+        if c["who"] == budget:
+            c["old"] = True             # its earlier message no longer matches the plan
+    trip["chat"].append({"who": budget, "text": line, "ok": True, "problems": []})
+
+
+def wrap_up(net, agents, trip, keep=None):
+    """Carry out the vote, check the final trip, and only then pay everyone in trust."""
     vote = trip["vote"]
+    if vote and not trip["settled"]:
+        keep = vote["keep"] if keep is None else keep
+        name = PLACES[vote["place"]]["name"]
+        if keep != vote["keep"]:
+            net.note("You", f"Overruled the team: {name} is {'kept' if keep else 'cut'}", "Traveller decision", "human")
+        vote["keep"] = keep
+        if not keep:
+            cut_place(net, agents, trip, vote["place"])
     trip["settled"] = True
-    vote["overruled"], vote["keep"] = keep != vote["keep"], keep
-    name = PLACES[vote["place"]]["name"]
-    if vote["overruled"]:
-        net.note("You", f"Overruled the team: {name} is {'kept' if keep else 'cut'}", "Traveller decision", "human")
-    if keep:
-        return
-    trip["picks"] = [p for p in trip["picks"] if p != vote["place"]]
-    trip["route"] = build_route(trip, trip["picks"], trip["team"]["planner"])
-    plan = fit_budget(trip, trip["route"], trip["team"]["budget"])
-    ok, _ = net.receive(agents[trip["team"]["budget"]].write(f"New plan without {name}.", plan), sent_by=trip["team"]["budget"])
-    if ok and not check_budget(trip, plan):
-        trip["plan"] = plan
+    if trip["old_plan"]:                # planned again after a storm
+        trip["changes"], trip["old_plan"] = what_changed(trip["old_plan"], trip["plan"]), None
+
+    problems = check_budget(trip, trip["plan"])
+    for skill in [s for s in RESULT if s in trip["owed"]]:
+        job = net.finish_job(trip["client"], trip["team"][skill], skill, trip["islands"], problems if skill == "budget" else [])
+        trip["job_ids"][skill] = job["id"]
+    trip["owed"] = set()
+    if not trip["friends"]:             # planning again after a storm is still the same trip
+        trip["friends"] = True
+        become_friends(net, trip)
 
 
 # ---------- after the trip: friends and vouches ----------
@@ -248,12 +284,12 @@ def write_posts(net, trip):
     return posts
 
 
-def become_friends(net, trip, posts):
+def become_friends(net, trip):
     """Teammates post about the trip, become friends and may vouch for each other."""
     team = list(trip["team"].values())
     net.finish_together(team)
     for id in team:
-        net.post(id, posts[id])
+        net.post(id, trip["posts"][id])
     for id in team:
         for other in team:
             together = net.trips_together(id, other)
@@ -267,6 +303,7 @@ def cancel_ferry(net, trip):
     order = list(dict.fromkeys(d["island"] for d in trip["route"]))
     pair = tuple(sorted(order[:2]))
     trip["cancelled"].append(pair)
+    trip["old_plan"] = trip["plan"]
     names = " and ".join(ISLANDS[i]["name"] for i in pair)
     net.note("Festara Ferries", f"Ferry between {names} cancelled", "Storm warning", "bad")
     trip["chat"].append({"who": "storm", "text": f"the ferry between {names} is cancelled. The team must plan again."})
@@ -278,6 +315,5 @@ def plan_trip(net, agents, trip):
     route_step(net, agents, trip)
     budget_step(net, agents, trip)
     team_talk(net, trip)
-    if trip["vote"]:
-        settle_vote(net, agents, trip, trip["vote"]["keep"])
+    wrap_up(net, agents, trip)
     return trip

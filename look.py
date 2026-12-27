@@ -31,6 +31,10 @@ CSS = f"""<style>
 .bar {{background: #F4E6D6; border-radius: 99px; height: 12px; overflow: hidden; margin: 4px 0;}}
 .bar i {{display: block; height: 100%; border-radius: 99px;}}
 .review {{border-top: 1px dashed #F0DDC8; margin-top: 8px; padding-top: 7px; font-size: .92rem;}}
+.finder {{margin: 0 0 10px;}} .chips {{display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px;}}
+.found {{display: flex; gap: 8px; align-items: center; background: #fff; border: 1px solid #F0DDC8; border-radius: 12px; padding: 3px 10px 3px 5px; font-size: .84rem; opacity: .75;}}
+.found.in {{border: 2px solid {TEAL}; opacity: 1;}}
+.banner {{background: #FBDDD8; border: 2px solid {RED}; border-radius: 14px; padding: 9px 16px; color: {INK};}}
 .reply {{display: flex; gap: 9px; align-items: center; margin: 8px 0 0 26px; padding-left: 12px; border-left: 3px solid #F0DDC8; font-size: .94rem;}}
 .reply img {{flex: none;}}
 .isle {{display: grid; grid-template-columns: 86px 1fr 38px; gap: 8px; align-items: center; font-size: .86rem;}}
@@ -177,11 +181,22 @@ def agent_card(p, status_text, vouchers):
         <div class="small" style="margin-top:8px"><b>Trust on each island</b> (✓ = passport stamp)</div>{islands}</div>"""
 
 
+def shortlist(rows, name):
+    """Who was found for a job, and why each one is or is not on the shortlist."""
+    chosen = sum(r["in"] for r in rows)
+    chips = "".join(f'<div class="found {"in" if r["in"] else ""}">{avatar(r["id"], 24)}<span><b>{name(r["id"])}</b> {r["why"]}</span></div>' for r in rows)
+    return f'<div class="finder"><b>{len(rows)} agents found, {chosen} shortlisted by trust on your islands</b><div class="chips">{chips}</div></div>'
+
+
+def change_box(changes):
+    return ('<div class="card" style="border:2px solid #F5B63F"><b>What changed</b>' + "".join(f"<br>{escape(c)}" for c in changes) + "</div>") if changes else ""
+
+
 def bubble(chat, name):
     if chat["who"] == "storm":
         return f'<div class="card" style="background:#FFE9BF;border-color:{GOLD}"><b>Storm warning:</b> {escape(chat["text"])}</div>'
     bad = "" if chat["ok"] else f'<div style="color:{RED};margin-top:6px"><b>Rejected:</b> {escape("; ".join(chat["problems"]))}</div>'
-    tag = '<span class="tag good">signed and checked</span>' if chat["ok"] else '<span class="tag bad-tag">failed the check</span>'
+    tag = '<span class="tag info">replaced by a newer message</span>' if chat.get("old") else '<span class="tag good">signed and checked</span>' if chat["ok"] else '<span class="tag bad-tag">failed the check</span>'
     return (f'<div class="row">{avatar(chat["who"], 52)}<div class="bubble {"" if chat["ok"] else "bad"}">'
             f'<b>{name}</b> {tag}<br>{escape(chat["text"])}{bad}</div></div>')
 
@@ -233,9 +248,9 @@ def day_card(number, day, stay):
             f'{lines}<div class="stop small">Night at {stay}</div></div>')
 
 
-def log_rows(entries):
+def log_rows(entries, zone):
     names = {"good": "good", "bad": "bad-tag", "human": "human", "info": "info"}
-    return "".join(f'<div class="log"><span class="small">{e["time"]}</span><b>{escape(e["who"])}</b>'
+    return "".join(f'<div class="log"><span class="small">{e["time"].astimezone(zone):%H:%M:%S}</span><b>{escape(e["who"])}</b>'
                    f'<div><span class="tag {names[e["kind"]]}">{escape(e["action"])}</span><br>'
                    f'<span class="small">Why: {escape(e["reason"])}</span></div></div>' for e in entries)
 

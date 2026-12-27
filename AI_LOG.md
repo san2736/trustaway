@@ -18,6 +18,7 @@ AI tool used: Claude.
 - Chose to focus on the social part: vouching, trust for each island, less trust for repeat jobs, and an experiment
 - Saw that the agents had no real competition: added rivals Blaze, Turbo and Lux, with the final say left to the traveller
 - Noticed the same three agents were always recommended, and asked for automatic card battles and less on each page
+- Got a judge-style review of the live app and asked for its fixes
 - Asked for a phone version, drawings of places and place reviews
 
 **What AI got wrong, and what changed**
@@ -35,6 +36,10 @@ AI tool used: Claude.
 - Old buttons stayed on screen during battles: fixed with a timer
 - On the live app, clicking twice while Gemini was writing caused a crash: fixed, and rivals now plan at the same time, so waiting is shorter
 - Gemini made Lux thank herself in a post: the code now rejects that
+- Cutting one place rebuilt the whole trip, and Penny's signed total was out of date: now only that place goes, and she signs again
+- Agents earned trust before the final trip was checked, and two caught cheats stayed active: both fixed
+- Blamed Mirage for a fake message without proving who delivered it: whoever delivers now signs too
+- Stricter suspensions made the experiment slightly worse (3.8 to 4.4 bad jobs per 100): kept, and shown on the Proof page
 - Day plans were too full on day 1 and empty on day 2: now Atlas plans at most 3 stops a day
 
 **An idea of mine that changed**

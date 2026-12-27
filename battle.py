@@ -4,7 +4,7 @@ Everything is timed with CSS delays. 'still' shows the end of the battle without
 """
 from html import escape
 
-from look import AGENT_COLOURS, FACES, avatar, picture, place_picture
+from look import AGENT_COLOURS, FACES, PURPLE, TEAL, picture, place_picture
 
 # id: (title on the card, strong colour, special move for the Fit round)
 CARDS = {
@@ -28,7 +28,7 @@ CSS = """<style>
 .fcard .art {border-radius: 10px; margin: 7px 0; text-align: center; background: repeating-conic-gradient(from 0deg, var(--l) 0 12deg, #fff 12deg 24deg);}
 .fcard .title {font-size: .84rem; font-weight: 700; color: var(--c); text-align: center;}
 .hp {height: 15px; border-radius: 99px; background: #E9DDD0; overflow: hidden; display: flex; margin-top: 7px;}
-.hp i {display: block; height: 100%; flex: none; background: #2E9E6B;} .hp i.hit {background: #C8321F;}
+.hp i {display: block; height: 100%; flex: none;}
 .versus {width: 70px; height: 70px; line-height: 70px; border-radius: 50%; background: #402A3C; color: #fff; text-align: center; font-weight: 800; font-size: 1.6rem;}
 .calls {position: relative; height: 62px; margin-top: 16px;}
 .call {position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; opacity: 0;}
@@ -51,14 +51,14 @@ CSS = """<style>
 @keyframes lunge-left {45% {transform: translateX(-70px) rotate(-7deg);}}
 @keyframes lunge-right {45% {transform: translateX(70px) rotate(7deg);}}
 @keyframes shake {20% {transform: translateX(-9px);} 40% {transform: translateX(9px); filter: brightness(1.5) saturate(1.6);} 60% {transform: translateX(-6px);} 80% {transform: translateX(6px);}}
-@keyframes lose-hp {to {width: 0;}}
+@keyframes grow {from {width: 0;}}
 @keyframes call {0% {opacity: 0; transform: scale(.6);} 12%, 84% {opacity: 1; transform: none;} 100% {opacity: 0;}}
 @keyframes faint {to {transform: rotate(7deg) translateY(16px); filter: grayscale(.85) opacity(.65);}}
 @keyframes cheer {50% {transform: scale(1.07);}}
 @keyframes pop {from {opacity: 0; transform: scale(.5);}}
-.still * {animation: none !important;} .still .hit, .still .calls .call {display: none !important;} .still .calls {height: auto;}
+.still * {animation: none !important;} .still .calls .call {display: none !important;} .still .calls {height: auto;}
 .still .fainted {transform: rotate(4deg) translateY(8px); filter: grayscale(.85) opacity(.65);}
-@media (prefers-reduced-motion: reduce) {.stage * {animation: none !important;} .stage .hit, .stage .call {display: none !important;} .fainted {filter: grayscale(.85) opacity(.65);}}
+@media (prefers-reduced-motion: reduce) {.stage * {animation: none !important;} .stage .call {display: none !important;} .fainted {filter: grayscale(.85) opacity(.65);}}
 @media (max-width: 640px) {
 .stage {padding: 14px 8px 16px;} .fighters {grid-template-columns: 1fr 38px 1fr; gap: 5px;} .versus {width: 38px; height: 38px; line-height: 38px; font-size: .95rem;}
 .fcard {padding: 5px; border-radius: 14px;} .fcard > div {padding: 7px;} .fcard .top {font-size: .98rem;} .fcard .title {font-size: .72rem;}
@@ -77,26 +77,24 @@ def card(id, name, corner="", hp="", moves="", fainted="", enter=0):
             f'<div class="art">{face}</div><div class="title">{title}</div>{hp}</div></div></div></div></div>')
 
 
-def health(hits, scale):
-    """A full bar that loses one piece in each round. scale turns score points into health."""
-    pieces = [points * scale for points in hits]
-    bar = f'<i style="width:{max(0, 100 - sum(pieces)):.1f}%"></i>'
-    for i in reversed(range(len(pieces))):
-        bar += f'<i class="hit" style="width:{pieces[i]:.1f}%;background:#2E9E6B;animation: lose-hp .5s {FIRST_HIT + i * ROUND + .55}s forwards"></i>'
-    return f'<div class="hp">{bar}</div>'
+def power(parts):
+    """A bar that grows by the points scored in each round. At the end its length is the agent's score out of 100."""
+    colours = {"Trust": TEAL, "Fit": "#D9861A", "Learned": PURPLE}
+    pieces = "".join(f'<i style="width:{points:.1f}%;background:{colours[part]};animation: grow .5s {FIRST_HIT + i * ROUND + .2:.2f}s both"></i>'
+                     for i, (part, points) in enumerate(parts.items()))
+    return f'<div class="hp">{pieces}</div>'
 
 
 def rival_battle(entries, names, still=False):
-    """Three rounds: Trust, Fit and Learned. Each agent hits with the points it scored, so the higher score always wins."""
+    """Three rounds: Trust, Fit and Learned. Each agent scores its real points, so the higher total always wins."""
     left, right = entries if entries[0]["id"] in ("isla", "atlas", "penny") else entries[::-1]      # same sides every time
     winner = entries[0]
-    scale = 100 / winner["total"]               # the winner's points are exactly enough to finish the loser
     out = f'<div class="stage {"still" if still else ""}"><div class="fighters">'
     for me, other, way in [(left, right, "right"), (right, left, "left")]:
         moves = ", ".join([f"lunge-{way} .5s {FIRST_HIT + i * ROUND + (0 if way == 'right' else .35):.2f}s" for i in range(3)]
                           + [f"shake .5s {FIRST_HIT + i * ROUND + .6:.2f}s" for i in range(3)]
                           + ([f"cheer .6s {LENGTH - 1:.2f}s 2"] if me is winner else []))
-        out += card(me["id"], names[me["id"]], f'<span style="animation: pop .4s {LENGTH - .8:.2f}s both">{me["total"]:g}</span>', health(list(other["parts"].values()), scale), moves,
+        out += card(me["id"], names[me["id"]], f'<span style="animation: pop .4s {LENGTH - .8:.2f}s both">{me["total"]:g}</span>', power(me["parts"]), moves,
                     "" if me is winner else f"faint .6s {LENGTH - 1.2:.2f}s forwards", 0 if way == "right" else .4)
         if way == "right":
             out += '<div class="versus" style="animation: pop .4s .9s both">VS</div>'

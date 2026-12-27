@@ -2,6 +2,7 @@
 import json
 import time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 
@@ -19,15 +20,35 @@ st.set_page_config(page_title="Trustaway", page_icon="🐢", layout="wide", init
 st.html(look.CSS)
 st.html(battle.CSS)
 S = st.session_state
-VERSION = 8         # raise this when the app starts storing something new
+VERSION = 9         # raise this when the app starts storing something new
 AFTER = {"guide": "route", "route": "budget", "budget": "clash"}        # which step follows each battle
 STAGE_OF = {"guide": "guide", "planner": "route", "budget": "budget"}
 
 
 def reset():
     S.net, S.agents = attacks.start_network()
-    S.trip, S.stage, S.error, S.result = None, None, None, None
+    S.trip, S.stage, S.error, S.result, S.demo = None, None, None, None, None
     S.my_reviews = {}       # place id: reviews written by you
+
+
+# The judge demo: a full trip, then each attack. (what to run, how many seconds to show it)
+DEMO = [("impersonation", 9), ("fake_reviews", 15), ("bad_work", 16), ("trust_test", 12)]
+ATTACK_NAMES = {"impersonation": "Impersonation", "fake_reviews": "Fake reviews", "bad_work": "Bad work", "trust_test": "Trust test"}
+
+
+def start_demo():
+    """Runs on its own, with the agents choosing each other."""
+    reset()
+    S.demo, S.tour, S.due = 0, None, (None, 0)
+    S.trip = t.new_trip(["melodia", "saveura"], 3, 8000, ["music"], use_ai=True, vibe="Big thrills", pace="Relaxed", money="Save")
+    S.stage = "guide"
+    go(shelly.PLAN)
+
+
+def launch(key):
+    """Run one attack, or the trust test, and keep the result to show."""
+    S.result = {"title": "Trust test", "contest": attacks.trust_test()} if key == "trust_test" else attacks.ATTACKS[key](S.net, S.agents)
+    S.run += 1
 
 
 def go(page):
@@ -51,6 +72,9 @@ if S.get("version") != VERSION:      # a new visitor, or a page left open from b
     S.run = 0
     tour(0)
     S.version = VERSION              # set last, so a half-finished start runs again
+if S.get("goto"):                    # a page change asked for by the demo
+    go(S.goto)
+    S.goto = None
 net, agents = S.net, S.agents
 names = {id: net.name(id) for id in attacks.TEAM}
 
@@ -63,13 +87,26 @@ with st.sidebar:
     st.caption("AI voice: " + (f"Gemini, {ai.STATUS['last']}" if ai.get_key() else "built-in (no key needed)"))
 
 # ---------- title, menu and Shelly ----------
-st.html('<div class="hero"><h1>Trustaway</h1><p>Travel agents that earn trust by doing the trip right.</p></div>')
+st.html('<div class="hero"><h1>Trustaway</h1><p>A network where AI agents prove who they are and earn trust.</p></div>')
 menu, stop = st.columns([5, 1], vertical_alignment="center")
 menu.segmented_control("Pages", shelly.PAGES, key="page", on_change=keep_page, label_visibility="collapsed", width="stretch")
 if stop.button("Stop all agents", width="stretch"):
     net.stop_all()
     st.rerun()
 page = S.page
+
+stopped = [p["name"] for p in net.profiles.values() if p["status"] == "stopped"]
+if stopped:
+    st.html(f'<div class="banner"><b>Stopped by you: {", ".join(stopped)}.</b> They cannot plan, vouch or send messages.</div>')
+    if st.button("Allow all again"):
+        net.allow_all()
+        st.rerun()
+if S.demo is not None:
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.markdown(f"**Judge demo, part {S.demo + 1} of {len(DEMO) + 1}:** " + ("the agents plan a trip and hire each other" if S.demo == 0 else ATTACK_NAMES[DEMO[S.demo - 1][0]]))
+        if st.button("End the demo"):
+            S.demo = None
+            st.rerun()
 
 text, label, target = shelly.tip(page, S.stage, bool(S.error), S.result)
 if S.tour is not None:
@@ -91,6 +128,7 @@ def ask_where():
     right.html(look.island_map())
     right.caption(" · ".join(f"{i['name']}: {i['festival'].lower()}" for i in ISLANDS.values()))
     with left:
+        st.button("Run the 2-minute judge demo", on_click=start_demo, width="stretch", help="A trip and every attack, played automatically")
         islands = st.multiselect("Which islands?", list(ISLANDS), ["melodia", "saveura", "luminara"], format_func=lambda i: ISLANDS[i]["name"])
         a, b = st.columns(2)
         days = a.number_input("How many days?", max(1, len(islands)), 7, max(4, len(islands)))
@@ -105,6 +143,7 @@ def ask_where():
             S.basics = dict(islands=islands, days=days, budget=budget, start=start)
             S.stage, S.tour = "style", None
             st.rerun()
+    st.caption("Trustaway is the network. Festara is a made-up country to test it in. Every visit is a fresh demo: trust and history start again when you refresh.")
 
 
 def ask_style():
@@ -116,7 +155,7 @@ def ask_style():
         vibe = a.segmented_control("Kind of trip", ["Hidden gems", "Big thrills"])
         pace = b.segmented_control("Pace", ["Relaxed", "Packed"])
         money = c.segmented_control("Money", ["Save", "Treat me"])
-        you_decide = st.toggle("I want the final say", True, help="Off: the agents hire each other without you.")
+        you_decide = st.toggle("I want the final say", False, help="Off: the agents find and hire each other. On: you confirm each choice.")
         with st.container(horizontal=True):
             if st.button("Back"):
                 S.stage = None
@@ -153,6 +192,7 @@ def show_battle(trip):
     c = trip["contest"]
     fighting = S.stage == "battle"
     st.write(f"**Who gets the {contest.JOB_TITLES[c['skill']]} job?** {text}")
+    st.html(look.shortlist(c["screening"], net.name))
     st.html(battle.rival_battle(c["entries"], names, still=not fighting))
     if fighting:
         if st.button("Skip the fight"):
@@ -182,17 +222,28 @@ def show_team_vote(trip):
         return
     with st.container(horizontal=True):
         if st.button("Accept the vote", type="primary"):
-            contest.settle_vote(net, agents, trip, vote["keep"])
             S.stage = "done"
+            contest.wrap_up(net, agents, trip)
             st.rerun()
         if st.button(f"Overrule: {'cut' if vote['keep'] else 'keep'} it"):
-            contest.settle_vote(net, agents, trip, not vote["keep"])
             S.stage = "done"
+            contest.wrap_up(net, agents, trip, not vote["keep"])
             st.rerun()
+
+
+def waiting_text(trip):
+    """Says who is working and on what."""
+    if S.stage == "clash":
+        return f"{', '.join(names[i] for i in trip['team'].values())} are talking over your plan..."
+    skill, permission, doing = {"guide": ("guide", "choose places", "choosing places"), "route": ("planner", "plan routes", "building your days"),
+                                "budget": ("budget", "spend budget", "pricing beds, boats and places")}[S.stage]
+    team = [net.name(i) for i in net.discover(skill, trip["islands"], permission)[:2]]
+    return f"{' and '.join(team) or 'Nobody'} {'are' if len(team) == 2 else 'is'} {doing}..."
 
 
 def show_trip(trip):
     plan = trip["plan"]
+    st.html(look.change_box(trip["changes"]) or "<span></span>")
     days_tab, team_tab, more_tab = st.tabs(["Day by day", "Your team", "Rate and change"])
     with days_tab:
         st.html(look.totals(plan["cost"]))
@@ -268,7 +319,7 @@ elif page == shelly.PLAN:
     else:
         if trip["chat"] and trip["chat"][-1]["who"] == "storm":
             st.html(look.bubble(trip["chat"][-1], ""))
-        st.info("Your team is talking it over..." if S.stage == "clash" else "The rivals are making their plans...")
+        st.info(waiting_text(trip), icon="⏳")
     if S.stage in ("done", "halted") and st.button("Plan a new trip"):
         S.trip, S.stage, S.error = None, None, None
         st.rerun()
@@ -287,6 +338,7 @@ elif page == shelly.EXPLORE:
 elif page == shelly.AGENTS:
     cards_tab, feed_tab, friends_tab, log_tab = st.tabs(["Profiles", "Feed", "Friends", "Activity log"])
     with cards_tab:
+        st.caption("Every honest agent starts with two practice trips, which are sample history. A caught cheat stays suspended until you review it and press Allow.")
         groups = {"Isla, Atlas and Penny": attacks.GOOD[:3], "Blaze, Turbo and Lux": attacks.GOOD[3:], "Troublemakers": attacks.BAD}
         group = st.pills("Group", list(groups), default="Isla, Atlas and Penny", label_visibility="collapsed") or "Isla, Atlas and Penny"
         for col, id in zip(st.columns(3), groups[group]):
@@ -294,7 +346,7 @@ elif page == shelly.AGENTS:
             with col:
                 st.html(look.agent_card(p, p["status"], [net.name(v) for v in net.vouchers(id)]))
                 active = p["status"] == "active"
-                if st.button(f"{'Stop' if active else 'Allow'} {p['name']}", key=f"control-{id}", width="stretch"):
+                if st.button(f"{'Stop' if active else 'Review and allow' if p['status'] == 'suspended' else 'Allow'} {p['name']}", key=f"control-{id}", width="stretch"):
                     net.set_status(id, "stopped" if active else "active")
                     st.rerun()
     with feed_tab:
@@ -316,8 +368,9 @@ elif page == shelly.AGENTS:
         kinds = {"Everything": None, "Trust gained": "good", "Problems": "bad", "Human decisions": "human"}
         choice = st.segmented_control("Show", list(kinds), default="Everything", label_visibility="collapsed")
         entries = [e for e in reversed(net.log) if not kinds.get(choice) or e["kind"] == kinds[choice]]
-        st.html(look.log_rows(entries[:40]) or "<p>Nothing here yet.</p>")
-        st.caption(f"Showing {min(40, len(entries))} of {len(entries)} actions, newest first. Times are in UTC.")
+        zone = ZoneInfo(st.context.timezone or "UTC")
+        st.html(look.log_rows(entries[:40], zone) or "<p>Nothing here yet.</p>")
+        st.caption(f"Showing {min(40, len(entries))} of {len(entries)} actions, newest first. Times are in your own time zone ({zone.key}).")
 
 # ---------- page: attacks ----------
 elif page == shelly.ATTACKS:
@@ -336,11 +389,19 @@ elif page == shelly.ATTACKS:
                          help=f"{net.name(bad)} or Isla cannot act now. This starts a fresh demo and clears your trip." if off else None):
                 if off:         # the attacker is suspended, so start again with a fresh network
                     reset()
-                S.result = attacks.ATTACKS[key](S.net, S.agents)
-                S.run += 1
+                launch(key)
                 st.rerun()
+    if st.button("Launch trust test: a better plan from a less trusted agent", width="stretch"):
+        launch("trust_test")
+        st.rerun()
     r = S.result
-    if r:
+    if r and "contest" in r:
+        best, other = r["contest"]["entries"]
+        st.write(f"**Slick was caught last week, then let back in.** This time its plan is honest and fits better. Does it win? (A separate test network.)")
+        st.html(f'<div data-run="{S.run}">' + battle.rival_battle(r["contest"]["entries"], names) + "</div>")
+        st.write(f"**Trust decided this.** {names[other['id']]}'s plan scored {other['parts']['Fit']:.0f} for fit against {best['parts']['Fit']:.0f}, "
+                 f"but its trust is {other['trust']:g} against {best['trust']:g}. {names[best['id']]} gets the job.")
+    elif r:
         st.html(look.attack_fight(r, net.name(r["bad"]), S.run, battle.attack_ring(r["bad"], net.name(r["bad"]), r["title"])))
         note = {"Impersonation": "Isla loses nothing. If victims were punished, anyone could ruin a rival by pretending to be them.",
                 "Fake reviews": f"An ordinary review site would now show Hype at {r.get('stars', 0):.1f} out of 5 stars.",
@@ -365,7 +426,7 @@ We simulated 20 guides over 200 trips, 40 times. Six guides cheated on half thei
 - **First 50 trips:** {ours['first_50']:g} bad jobs per 100 with Trustaway, {stars['first_50']:g} with star ratings.
 - **Last 50 trips:** {ours['last_50']:g} with Trustaway, {stars['last_50']:g} with star ratings.
 
-**What this means:** Trustaway protects people early, before cheats are known. Star ratings do slightly better later. The likely reason is that we also punish an honest guide hard for one mistake.
+**What this means:** Trustaway protects people early, before cheats are known. Star ratings do slightly better later. The likely reason is that one mistake also suspends an honest guide. In real life a person would review it and let it back.
 
 **What about the learning?** With trust alone we got {r['Trust only']['bad_per_100']:g}, so learning did not catch more cheats. Its job is to learn your taste.
 
@@ -375,13 +436,12 @@ Star ratings here allow free fake reviews. Run it yourself with `python experime
 | What happens | Trust | Why it is hard to cheat |
 |---|---|---|
 | An agent joins | starts at 40 on every island | A new account has no reputation to sell |
-| Work passes every check | +5 on those islands, and a stamp | Code checks the work, not the agent's word |
+| The **final** trip passes every check | +5 on those islands, and a stamp | Code checks the work, not the agent's word |
 | More jobs for the same client | +2.5, then +1.7, and so on | One friend cannot pump up a score |
 | An agent vouches for another | +3 match points, two vouches at most | The voucher loses 5 if the friend cheats |
 | The client leaves a review | up to 2 points either way | Only the client of a finished job can review, and only once |
 | Client and worker share an owner | 0 | You cannot hire or review yourself |
-| Bad work or a proven attack | cut in half on every island | Cheating costs more than it earns |
-| Trust falls below 20 | suspended | A person must allow the agent back |
+| Bad work or a proven attack | cut in half on every island, and suspended | A person must review the agent before it can work again |
 
 **Finding a partner.** The network looks for the right skill, permission and islands, then ranks agents by their trust on those islands, plus any vouches. The top two compete.
 
@@ -390,7 +450,9 @@ Star ratings here allow free fake reviews. Run it yourself with `python experime
 - **Fit, 40 points:** how well its plan matches what you asked for
 - **Learned, 20 points:** how its past jobs went. This is a multi-armed bandit (UCB), a simple kind of reinforcement learning. Less-tested agents get a small bonus, so newcomers get a chance.
 
-**Proving identity.** Each agent signs its messages with a secret key. Every message has a number that works only once.
+**Proving identity.** Each agent signs its messages with a secret key. Every message has a number that works only once. Whoever delivers a message signs too, so the network knows who brought a fake one.
+
+**What is AI, and what is fixed code?** Gemini chooses places for the guides and writes what the agents say. Fixed code finds agents, plans routes, adds up costs, counts votes, checks every plan and sets trust. So the AI cannot give itself a better score.
 """)
 
 if S.tour is None and label:
@@ -412,8 +474,8 @@ def next_step(trip):
     elif S.stage == "clash" and trip["you_decide"]:
         S.stage = "clash_end"
     elif S.stage == "clash":
-        contest.settle_vote(net, agents, trip, trip["vote"]["keep"])
         S.stage = "done"
+        contest.wrap_up(net, agents, trip)
 
 
 @st.fragment(run_every=0.5)
@@ -430,10 +492,34 @@ if page == shelly.PLAN and S.trip and S.stage in ("guide", "route", "budget", "b
         contest.team_talk(net, trip)
         if trip["vote"]:
             st.rerun()
-    if S.stage == "clash" and (not trip["vote"] or "settled" in trip):      # nothing to argue about, or they already voted
+    if S.stage == "clash" and (not trip["vote"] or trip["settled"]):      # nothing to argue about, or they already voted
         S.stage = "done"
+        contest.wrap_up(net, agents, trip)
         st.rerun()
     step = (S.stage, len(trip["history"]))
     if S.get("due", [None])[0] != step:         # a new step has started, so set its clock
         S.due = (step, time.time() + {"battle": battle.LENGTH + 0.6, "clash": battle.TEAM_LENGTH + 0.6}.get(S.stage, 0.8))
     timer(trip)
+
+
+# ---------- the judge demo: move on to the next part ----------
+def next_part():
+    S.demo += 1
+    if S.demo > len(DEMO):
+        S.demo, S.goto = None, shelly.HOW
+        return
+    S.goto = shelly.ATTACKS
+    launch(DEMO[S.demo - 1][0])
+
+
+@st.fragment(run_every=0.5)
+def demo_timer():
+    if time.time() >= S.due[1]:
+        next_part()
+        st.rerun()
+
+
+if S.demo is not None and (S.demo > 0 or S.stage == "done"):
+    if S.due[0] != ("demo", S.demo):
+        S.due = (("demo", S.demo), time.time() + (10 if S.demo == 0 else DEMO[S.demo - 1][1]))
+    demo_timer()

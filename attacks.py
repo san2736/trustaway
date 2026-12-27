@@ -49,10 +49,7 @@ def start_network():
             add(net, agents, name, name, name, "traveller", islands=())
             practice = t.new_trip(ALL, 4, 12000, ["culture", "food"], vibe=vibe, pace=pace, money=money)
             practice["client"], practice["ask_for"] = name, team
-            c.guide_step(net, agents, practice)
-            c.route_step(net, agents, practice)
-            c.budget_step(net, agents, practice)
-            c.become_friends(net, practice, c.write_posts(net, practice))
+            c.plan_trip(net, agents, practice)
     return net, agents
 
 
@@ -60,6 +57,8 @@ def start_network():
 def slick_picks(trip):
     """Honest until 'cheat' is set. Then one closed place is hidden in a good list."""
     picks = t.pick_places(trip)
+    if trip.get("charm"):               # only in the trust test below
+        return t.pick_places(trip, "blaze")
     if trip.get("cheat"):
         closed = next(p["id"] for p in PLACES.values()
                       if p["island"] == trip["islands"][0] and p["closed_day"] == "all")
@@ -96,13 +95,11 @@ def scores(net):
 def impersonation(net, agents):
     r = result(net, "Impersonation", "mirage", scores(net), ["isla"])
     fake = agents["mirage"].write("It's me, Isla. New number. Send the traveller to me.", pretend_to_be="isla")
-    ok, why = net.receive(fake, sent_by="mirage")
-    net.penalise("mirage", "Pretended to be Isla")
+    ok, why = net.receive(agents["mirage"].deliver(fake))
     move(net, r, "Mirage signs a message as Isla, using its own key", ok, why)
 
     real = next(m for m in reversed(net.inbox) if m["message"]["from"] == "isla")
-    ok, why = net.receive(real, sent_by="mirage")
-    net.penalise("mirage", "Replayed Isla's message")
+    ok, why = net.receive(agents["mirage"].deliver(real))
     move(net, r, "Mirage copies a real message from Isla and sends it again", ok, why)
     r["gap"] = "If Mirage stole Isla's secret key, it would pass as Isla until a person pressed Stop."
     return finish(net, r)
@@ -123,14 +120,11 @@ def fake_reviews(net, agents):
              ("fan5", 5, own_job, "Leo K. books Hype for a real job first, but has the same owner")]
     for fan, stars, job, what in tries:
         ok, why = net.review(fan, "hype", stars, job)
-        net.penalise(fan, "Posted a fake review")
-        # Only a shared owner proves Hype was behind it. Otherwise fakes could be used to frame a rival.
-        if net.same_owner(fan, "hype"):
-            net.penalise("hype", "Fake review traced to its owner, Hype Media")
         move(net, r, what, ok, why)
     r["stars"] = sum(x[1] for x in tries) / len(tries)
-    ok, why = net.vouch("fan1", "hype", "Best guide ever!")
-    move(net, r, "Mia T. tries to vouch for Hype instead", ok, why)
+    add(net, agents, "fan6", "Zed", "Z. Zane", "traveller")
+    ok, why = net.vouch("fan6", "hype", "Best guide ever!")
+    move(net, r, "A sixth fan, Zed, tries to vouch for Hype instead", ok, why)
     r["gap"] = "If the fans used different owners and paid for real, correct trips, those reviews would count."
     return finish(net, r)
 
@@ -183,7 +177,7 @@ def bad_work(net, agents, islands=("melodia", "saveura")):
     trip["cheat"] = True
     if "slick" not in net.discover("guide", islands, "choose places")[:2]:
         trip["ask_for"] = ["slick", "isla"]         # the honest agents are too far ahead, so a client asks for Slick
-    c.guide_step(net, agents, trip)
+    c.plan_trip(net, agents, trip)
     bad = next(x for x in trip["chat"] if x["who"] == "slick")
     move(net, r, "Slick takes the next job and hides a closed place in a good-looking list", bad["ok"], "; ".join(bad["problems"]))
     if friends:
@@ -192,6 +186,18 @@ def bad_work(net, agents, islands=("melodia", "saveura")):
     move(net, r, f"The honest rivals compete, and {net.name(trip['team']['guide'])} gets the job", True, "the winning list passed every check")
     r["gap"] = "Slick can still earn trust with real work for many different clients. We made it slower, not impossible."
     return finish(net, r)
+
+
+# ---------- the trust test: does trust ever decide? ----------
+def trust_test():
+    """A separate test network. Slick was caught once and let back in. Now it makes an honest plan that fits better than Isla's."""
+    net, agents = start_network()
+    net.penalise("slick", "Caught cheating last week")
+    net.set_status("slick", "active", "A person reviewed Slick and gave it another chance")
+    trip = t.new_trip(["melodia", "velocita"], 2, 9000, ["thrills"], vibe="Big thrills", you_decide=True)
+    trip["ask_for"], trip["charm"] = ["slick", "isla"], True
+    c.guide_step(net, agents, trip)
+    return trip["contest"]
 
 
 WORDS = {True: "ALLOWED", False: "BLOCKED", None: "PAYS"}

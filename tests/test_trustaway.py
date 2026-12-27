@@ -57,10 +57,22 @@ def test_team_vote_and_overruling(world):
     assert len(vote["votes"]) == 3
     places = [s["place"] for d in trip["plan"]["days"] for s in d["stops"]]
     assert (vote["place"] in places) == vote["keep"]
-    trip["vote"] = c.write_vote(trip)
-    c.settle_vote(net, agents, trip, False)                     # you can overrule them
-    assert trip["vote"]["place"] not in [s["place"] for d in trip["plan"]["days"] for s in d["stops"]]
-    assert t.check_budget(trip, trip["plan"]) == []
+
+
+def test_cutting_a_place_changes_nothing_else(world):
+    net, agents = world
+    trip = t.new_trip(["melodia", "saveura"], 3, 9000, ["music"], money="Treat me")
+    c.guide_step(net, agents, trip); c.route_step(net, agents, trip); c.budget_step(net, agents, trip)
+    before = {id: net.profiles[id]["trust"] for id in trip["team"].values()}
+    c.team_talk(net, trip)
+    old = trip["plan"]
+    assert before == {id: net.profiles[id]["trust"] for id in trip["team"].values()}       # no trust before the final check
+    c.wrap_up(net, agents, trip, keep=False)
+    new, cut = trip["plan"], trip["vote"]["place"]
+    places = lambda p: [(s["place"], s["start"]) for d in p["days"] for s in d["stops"]]
+    assert places(new) == [x for x in places(old) if x[0] != cut] and new["stays"] == old["stays"]
+    assert f"{new['cost']['total']:,}" in trip["chat"][-1]["text"] and len(trip["changes"]) == 2
+    assert all(net.profiles[id]["trust"] > before[id] for id in before)
 
 
 def test_impersonation(world):
@@ -76,7 +88,7 @@ def test_changed_message_is_rejected(world):
     net, agents = world
     letter = agents["isla"].write("Meet at noon")
     letter["message"]["text"] = "Meet at midnight"
-    assert net.receive(letter, "isla")[0] is False
+    assert net.receive(agents["isla"].deliver(letter))[0] is False
 
 
 def test_fake_reviews(world):
@@ -84,6 +96,7 @@ def test_fake_reviews(world):
     r = attacks.fake_reviews(net, agents)
     assert not any(step[1] for step in r["steps"])
     assert r["after"]["hype"] < r["before"]["hype"] and r["after"]["isla"] == r["before"]["isla"]
+    assert r["status"] == "suspended"
 
 
 def test_bad_work(world):
@@ -105,7 +118,7 @@ def test_real_review_counts_once(world):
 def test_stopped_agent_cannot_work(world):
     net, agents = world
     net.set_status("atlas", "stopped")
-    assert net.receive(agents["atlas"].write("hello"), "atlas")[0] is False
+    assert net.receive(agents["atlas"].deliver(agents["atlas"].write("hello")))[0] is False
     trip = c.plan_trip(net, agents, t.new_trip(["melodia"], 1, 3000, ["music"]))
     assert trip["team"]["planner"] == "turbo"               # the rival takes over
     net.set_status("turbo", "stopped")
@@ -168,6 +181,7 @@ def test_trust_is_local_but_cheating_hurts_everywhere(world):
     local = net.profiles["slick"]["local"]
     assert local["melodia"] == 45 and local["velocita"] == 40
     net.finish_job("you", "slick", "guide", ["melodia"], ["bad"])
+    assert net.profiles["slick"]["status"] == "suspended"
     assert net.profiles["slick"]["local"] == {"melodia": 22.5, "saveura": 20, "luminara": 20, "velocita": 20}
 
 
@@ -220,3 +234,23 @@ def test_agents_do_not_thank_themselves(monkeypatch, world):
     monkeypatch.setattr(ai, "ask", lambda prompt: {"lux": "Thank you, Blaze and Lux!", "turbo": "Zoom! Thanks, Blaze and Lux!"})
     posts = c.write_posts(net, trip)
     assert "Turbo" in posts["lux"] and posts["turbo"].startswith("Zoom")
+
+
+def test_a_forged_delivery_blames_nobody(world):
+    net, agents = world
+    delivery = {**agents["mirage"].deliver(agents["mirage"].write("hi", pretend_to_be="isla")), "carrier": "atlas"}
+    before = net.profiles["atlas"]["trust"]
+    assert net.receive(delivery) == (False, "unknown carrier") and net.profiles["atlas"]["trust"] == before
+
+
+def test_trust_can_beat_a_better_plan():
+    best, other = attacks.trust_test()["entries"]
+    assert best["id"] == "isla" and other["fit"] > best["fit"] and other["trust"] < best["trust"]
+
+
+def test_shortlist_explains_everyone(world):
+    net, _ = world
+    net.penalise("mirage", "test")
+    rows = net.screen("guide", ["melodia"], "choose places")
+    assert len(rows) == 5 and sum(r["in"] for r in rows) == 2
+    assert next(r for r in rows if r["id"] == "mirage")["why"] == "suspended"

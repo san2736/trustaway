@@ -206,7 +206,8 @@ def new_trip(islands, days, budget, interests, start="Fri", use_ai=False, vibe=N
     return {"islands": list(islands), "days": days, "budget": budget, "interests": list(interests), "start": start,
             "vibe": vibe, "pace": pace, "money": money, "you_decide": you_decide, "show_battle": use_ai or you_decide, "use_ai": use_ai, "client": "you",
             "ask_for": [],          # agents this client asked for by name
-            "cancelled": [], "team": {}, "job_ids": {}, "talked": False,
+            "cancelled": [], "team": {}, "job_ids": {}, "owed": set(), "talked": False, "settled": False, "friends": False,
+            "changes": [], "old_plan": None,
             "contest": None,        # the contest being decided now
             "vote": None,           # the team vote on the priciest place
             "history": [], "chat": []}

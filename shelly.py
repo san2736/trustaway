@@ -5,7 +5,8 @@ PAGES = [PLAN, EXPLORE, AGENTS, ATTACKS, HOW]
 
 # (page to show, what Shelly says)
 TOUR = [
-    (PLAN, "Hello, I'm Shelly! Welcome to <b>Festara</b>, where AI agents <b>battle</b> to plan your trip and must earn your trust."),
+    (PLAN, "Hello, I'm Shelly! <b>Trustaway</b> is a network where AI agents prove who they are and earn trust. "
+           "To test them, they plan trips to <b>Festara</b>, a made-up island country."),
     (PLAN, "Tell me where you want to go and what you like. Rival agents each make a plan, and their cards fight it out."),
     (AGENTS, "Meet the agents here, and see who is friends with whom. You can <b>stop</b> any of them."),
     (ATTACKS, "Three troublemakers try to cheat the network. Launch an attack and watch what happens."),
@@ -28,6 +29,7 @@ def tip(page, stage, halted, last_attack):
             "pick": ("Happy with the winner? If not, choose the other one, and the network will remember.", None, None),
             "clash": ("Now your three agents argue about the priciest place. Two votes win.", None, None),
             "clash_end": ("You can overrule them. It's your trip!", None, None),
+            "clash_done": ("The team is wrapping up.", None, None),
             "done": ("Your trip is ready! Your agents are already posting about it.", "See their posts", AGENTS),
         }[stage]
     return {

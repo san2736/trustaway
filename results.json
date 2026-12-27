@@ -12,15 +12,15 @@
     "last_50": 2.4
   },
   "Trust only": {
-    "bad_per_100": 3.8,
-    "spread": 1.6,
-    "first_50": 4.5,
-    "last_50": 3.8
+    "bad_per_100": 4.4,
+    "spread": 1.7,
+    "first_50": 4.8,
+    "last_50": 4.2
   },
   "Trustaway": {
-    "bad_per_100": 3.8,
-    "spread": 1.6,
-    "first_50": 4.5,
-    "last_50": 3.8
+    "bad_per_100": 4.4,
+    "spread": 1.7,
+    "first_50": 4.8,
+    "last_50": 4.2
   }
 }
