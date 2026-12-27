@@ -5,6 +5,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ai
 import attacks
+import contest as c
 import pytest
 import trip as t
 from drawings import draw
@@ -28,29 +29,30 @@ def test_every_kind_of_trip_passes_the_checks():
             for start, days, big in itertools.product(DAYS, range(n, 8), (False, True)):
                 trip = t.new_trip(islands, days, 0, INTERESTS[:2], start)
                 trip["budget"] = 40000 if big else t.smallest_budget(trip)
-                picks = t.pick_places(trip)
-                assert t.check_picks(trip, picks) == []
-                plan = t.fit_budget(trip, t.build_route(trip, picks))
-                assert t.check_budget(trip, plan) == []
-                assert plan["cost"]["total"] <= trip["budget"] * 0.9 + 1
-                if n > 1:
-                    order = list(dict.fromkeys(d["island"] for d in plan["days"]))
-                    trip["cancelled"] = [tuple(sorted(order[:2]))]
-                    assert t.check_budget(trip, plan) != []           # the old plan is now wrong
-                    trip["budget"] = max(trip["budget"], t.smallest_budget(trip))
-                    assert t.check_budget(trip, t.fit_budget(trip, t.build_route(trip, picks))) == []
+                for guide, planner, budget in [("isla", "atlas", "penny"), ("blaze", "turbo", "lux")]:
+                    picks = t.pick_places(trip, guide)
+                    assert t.check_picks(trip, picks) == []
+                    plan = t.fit_budget(trip, t.build_route(trip, picks, planner), style=budget)
+                    assert t.check_budget(trip, plan) == []
+                    assert plan["cost"]["total"] <= trip["budget"] * (0.97 if budget == "lux" else 0.9) + 1
+                    if n > 1:
+                        order = list(dict.fromkeys(d["island"] for d in plan["days"]))
+                        storm = {**trip, "cancelled": [tuple(sorted(order[:2]))]}
+                        assert t.check_budget(storm, plan) != []          # the old plan is now wrong
+                        storm["budget"] = max(trip["budget"], t.smallest_budget(storm))
+                        assert t.check_budget(storm, t.fit_budget(storm, t.build_route(storm, picks, planner), style=budget)) == []
 
 
 def test_three_agents_finish_one_trip(world):
     net, agents = world
-    trip = t.plan_trip(net, agents, t.new_trip(["melodia", "saveura"], 3, 8000, ["music"]))
+    trip = c.plan_trip(net, agents, t.new_trip(["melodia", "saveura"], 3, 8000, ["music"]))
     assert trip["team"] == {"guide": "isla", "planner": "atlas", "budget": "penny"}
 
 
 def test_traveller_vote_changes_the_plan(world):
     net, agents = world
-    kept = t.plan_trip(net, agents, t.new_trip(["melodia"], 2, 9000, ["music"]), keep=True)
-    cut = t.plan_trip(net, agents, t.new_trip(["melodia"], 2, 9000, ["music"]), keep=False)
+    kept = c.plan_trip(net, agents, t.new_trip(["melodia"], 2, 9000, ["music"]), keep=True)
+    cut = c.plan_trip(net, agents, t.new_trip(["melodia"], 2, 9000, ["music"]), keep=False)
     places = lambda trip: [s["place"] for d in trip["plan"]["days"] for s in d["stops"]]
     assert kept["argument"] in places(kept) and cut["argument"] not in places(cut)
 
@@ -81,14 +83,14 @@ def test_fake_reviews(world):
 def test_bad_work(world):
     net, agents = world
     r = attacks.bad_work(net, agents)
-    assert "shut for repairs" in r["steps"][1][2]
+    assert [s for s in r["steps"] if s[1] is False and "shut for repairs" in s[2]]
     assert r["after"]["slick"] < r["before"]["slick"] < r["peak"]
     assert r["after"]["isla"] > r["before"]["isla"]       # Isla redid the job
 
 
 def test_real_review_counts_once(world):
     net, agents = world
-    trip = t.plan_trip(net, agents, t.new_trip(["melodia"], 1, 3000, ["music"]))
+    trip = c.plan_trip(net, agents, t.new_trip(["melodia"], 1, 3000, ["music"]))
     job = trip["job_ids"]["guide"]
     assert net.review("you", "isla", 5, job)[0] is True
     assert net.review("you", "isla", 5, job)[0] is False
@@ -98,8 +100,11 @@ def test_stopped_agent_cannot_work(world):
     net, agents = world
     net.set_status("atlas", "stopped")
     assert net.receive(agents["atlas"].write("hello"), "atlas")[0] is False
+    trip = c.plan_trip(net, agents, t.new_trip(["melodia"], 1, 3000, ["music"]))
+    assert trip["team"]["planner"] == "turbo"               # the rival takes over
+    net.set_status("turbo", "stopped")
     with pytest.raises(RuntimeError):
-        t.plan_trip(net, agents, t.new_trip(["melodia"], 1, 3000, ["music"]))
+        c.plan_trip(net, agents, t.new_trip(["melodia"], 1, 3000, ["music"]))
 
 
 def test_stamps_cannot_be_copied(world):
@@ -110,19 +115,20 @@ def test_stamps_cannot_be_copied(world):
 
 
 def test_ai_cannot_add_a_fake_place(monkeypatch):
-    monkeypatch.setattr(ai, "ask", lambda prompt: {"picks": ["m9", "atlantis", "m8"]})
-    trip = t.new_trip(["melodia"], 2, 9000, ["music"])
-    picks = t.pick_with_ai(trip)
-    assert picks[0] == "m8" and t.check_picks(trip, picks) == [] and len(picks) == 6
+    monkeypatch.setattr(ai, "ask", lambda prompt: {"picks": ["m9", "atlantis", "m8"], "line": "See Atlantis!"})
+    trip = t.new_trip(["melodia"], 1, 9000, ["music"], use_ai=True)
+    picks, line = c.pick_with_ai(trip, "isla")
+    assert picks[0] == "m8" and t.check_picks(trip, picks) == [] and len(picks) == 4
+    assert "Atlantis" not in line
 
 
 def test_fight_uses_ai_lines_only_if_complete(monkeypatch, world):
     net, agents = world
     trip = t.new_trip(["melodia"], 1, 3000, ["music"], use_ai=True)
-    t.guide_step(net, agents, trip)
+    c.guide_step(net, agents, trip)
     assert len(trip["fight"]) == 4
     monkeypatch.setattr(ai, "ask", lambda prompt: {"lines": ["only one"]})
-    assert len(t.fight_lines(trip, "isla")) == 4
+    assert len(c.fight_lines(trip, "isla")) == 4
 
 
 def test_every_place_has_a_drawing_and_every_open_place_has_reviews():
@@ -131,3 +137,71 @@ def test_every_place_has_a_drawing_and_every_open_place_has_reviews():
         parseString(draw(place))
         assert place["closed_day"] == "all" or len(REVIEWS[id]) == 2
     assert len({draw(p) for p in PLACES.values()}) == len(PLACES)
+
+
+def test_app_survives_a_page_left_open_from_an_old_version():
+    from streamlit.testing.v1 import AppTest
+    app = AppTest.from_file(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app.py"), default_timeout=20)
+    app.session_state["net"], app.session_state["agents"] = attacks.start_network()   # no tour, page or reviews
+    app.run()
+    assert not app.exception
+
+
+def test_vouching_rules(world):
+    net, agents = world
+    assert "penny" in net.vouchers("isla")                          # two practice trips together
+    assert net.vouch("penny", "isla", "")[1] == "already vouched"
+    assert "never finished a trip" in net.vouch("isla", "slick", "")[1]
+    assert "needs 50 trust" in net.vouch("hype", "slick", "")[1]
+
+
+def test_voucher_pays_when_a_friend_cheats(world):
+    net, agents = world
+    before = net.profiles["penny"]["trust"]
+    net.finish_together(["penny", "slick"])
+    assert net.vouch("penny", "slick", "He seems nice.")[0]
+    net.penalise("slick", "Bad work")
+    assert net.profiles["penny"]["trust"] == before - 5
+    assert net.vouchers("slick") == []
+
+
+def test_trust_is_local_but_cheating_hurts_everywhere(world):
+    net, agents = world
+    net.finish_job("you", "slick", "guide", ["melodia"], [])
+    local = net.profiles["slick"]["local"]
+    assert local["melodia"] == 45 and local["velocita"] == 40
+    net.finish_job("you", "slick", "guide", ["melodia"], ["bad"])
+    assert net.profiles["slick"]["local"] == {"melodia": 22.5, "saveura": 20, "luminara": 20, "velocita": 20}
+
+
+def test_repeat_jobs_for_one_client_earn_less(world):
+    net, agents = world
+    gains = []
+    for _ in range(3):
+        before = net.profiles["slick"]["local"]["melodia"]
+        net.finish_job("you", "slick", "guide", ["melodia"], [])
+        gains.append(round(net.profiles["slick"]["local"]["melodia"] - before, 1))
+    assert gains == [5, 2.5, 1.7]
+
+
+@pytest.mark.parametrize("vibe, pace, money, team", [
+    ("Hidden gems", "Relaxed", "Save", ["isla", "atlas", "penny"]),
+    ("Big thrills", "Packed", "Treat me", ["blaze", "turbo", "lux"])])
+def test_different_travellers_get_different_winners(world, vibe, pace, money, team):
+    net, agents = world
+    trip = t.new_trip(["velocita", "melodia"], 3, 12000, ["thrills"] if vibe == "Big thrills" else ["culture"], vibe=vibe, pace=pace, money=money)
+    c.plan_trip(net, agents, trip)
+    assert list(trip["team"].values()) == team
+
+
+def test_network_learns_from_your_choices(world):
+    net, agents = world
+    recommended = []
+    for _ in range(4):          # asks for a packed trip, but always hires Atlas
+        trip = t.new_trip(["melodia", "saveura"], 3, 9000, ["food"], pace="Packed", you_decide=True)
+        c.guide_step(net, agents, trip)
+        c.choose(net, trip, "isla")
+        c.route_step(net, agents, trip)
+        recommended.append(trip["contest"]["entries"][0]["id"])
+        c.choose(net, trip, "atlas")
+    assert recommended[0] == "turbo" and recommended[-1] == "atlas"

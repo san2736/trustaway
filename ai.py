@@ -8,6 +8,9 @@ MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 
 
+STATUS = {"last": "not used yet"}       # shown in the sidebar
+
+
 def get_key():
     if os.getenv("GEMINI_API_KEY"):
         return os.getenv("GEMINI_API_KEY")
@@ -29,9 +32,12 @@ def ask(prompt):
             json={"contents": [{"parts": [{"text": prompt}]}],
                   "generationConfig": {"responseMimeType": "application/json"}})
         reply.raise_for_status()
+        STATUS["last"] = "answering"
         answer = json.loads(reply.json()["candidates"][0]["content"]["parts"][0]["text"])
         return answer if isinstance(answer, dict) else None
-    except Exception:
+    except Exception as problem:
+        code = getattr(getattr(problem, "response", None), "status_code", None)
+        STATUS["last"] = f"failed ({code or type(problem).__name__}), using built-in lines"
         return None
 
 

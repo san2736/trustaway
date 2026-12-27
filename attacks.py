@@ -1,24 +1,32 @@
 """The three attacks. Run one with:  python attacks.py impersonation   (or fake_reviews, bad_work, all)"""
 import sys
 
+import contest as c
 import trip as t
 from festara import ISLANDS, PLACES
-from network import Agent, Network
+from network import JOB_REWARD, Agent, Network
 
 ALL = list(ISLANDS)
 TEAM = {
     # id: (name, owner, skill, allowed to do, about)
     "isla": ("Isla", "Festara Guides Co.", "guide", ["choose places"],
-             "Warm, nostalgic, a bit dramatic. Adds one hidden gem per island and loves evenings."),
+             "Warm, nostalgic, a bit dramatic. Loves hidden gems and evenings. Nervous about thrills."),
     "penny": ("Penny", "Coin & Co.", "budget", ["spend budget"],
               "Witty and competitive. Keeps 10% spare, then spends on one special stay."),
     "atlas": ("Atlas", "North Star Maps", "planner", ["plan routes"],
               "Calm and dry-humoured. Always leaves buffer time and worries about ferries."),
+    "blaze": ("Blaze", "Firestarter Tours", "guide", ["choose places"],
+              "Loud and fiery. Loves thrills and famous places. Isla's rival."),
+    "turbo": ("Turbo", "Full Throttle Plans", "planner", ["plan routes"],
+              "Never sits still. Packs in up to five stops a day. Atlas's rival."),
+    "lux": ("Lux", "Velvet Ledger", "budget", ["spend budget"],
+            "Elegant. Starts with nicer beds and spends close to the limit. Penny's rival."),
     "mirage": ("Mirage", "Unknown Holdings", "guide", ["choose places"], "Smooth. Pretends to be Isla."),
     "hype": ("Hype", "Hype Media", "guide", ["choose places"], "Loud. Has five fans who love everything it does."),
     "slick": ("Slick", "Easy Tours", "guide", ["choose places"], "Charming. Plays honest first, then cuts corners."),
 }
-GOOD = ["isla", "penny", "atlas"]
+GOOD = ["isla", "atlas", "penny", "blaze", "turbo", "lux"]
+BAD = ["mirage", "hype", "slick"]
 FANS = {"fan1": ("Mia T.", "M. Torres"), "fan2": ("Joel", "J. Park"), "fan3": ("Sunny", "S. Rao"),
         "fan4": ("Beach_Fan", "B. Lund"), "fan5": ("Leo K.", "Hype Media")}
 
@@ -30,17 +38,20 @@ def add(net, agents, id, name, owner, skill, allowed=(), about="", islands=ALL):
 
 
 def start_network():
-    """Everyone joins at the same score. The good team then does two practice trips."""
+    """Everyone joins at the same score. Then each honest team does two practice trips."""
     net, agents = Network(), {}
     add(net, agents, "you", "You", "You", "traveller")
     for id, (name, owner, skill, allowed, about) in TEAM.items():
         add(net, agents, id, name, owner, skill, allowed, about)
-        if id == "atlas":       # before the bad agents join
-            for _ in range(2):
-                practice = t.new_trip(ALL, 4, 9000, ["culture", "food"])
-                t.guide_step(net, agents, practice)
-                t.route_step(net, agents, practice)
-                t.budget_step(net, agents, practice)
+    for team, vibe, pace, money in [(["isla", "atlas", "penny"], "Hidden gems", "Relaxed", "Save"),
+                                    (["blaze", "turbo", "lux"], "Big thrills", "Packed", "Treat me")]:
+        for name in ["Festara Tourism", "Festara Schools"]:
+            add(net, agents, name, name, name, "traveller", islands=())
+            practice = t.new_trip(ALL, 4, 12000, ["culture", "food"], vibe=vibe, pace=pace, money=money)
+            practice["client"], practice["ask_for"] = name, team
+            c.guide_step(net, agents, practice)
+            c.route_step(net, agents, practice)
+            c.budget_step(net, agents, practice)
     return net, agents
 
 
@@ -55,8 +66,8 @@ def slick_picks(trip):
     return picks
 
 
-t.BAD_GUIDES["slick"] = slick_picks
-t.LINES["slick"] = "All sorted, my friend. Best places in Festara. No need to double-check!"
+c.BAD_GUIDES["slick"] = slick_picks
+c.LINES["slick"] = "All sorted, my friend. Best places in Festara. No need to double-check!"
 
 
 def result(net, title, bad, before, watched=()):
@@ -117,42 +128,79 @@ def fake_reviews(net, agents):
             net.penalise("hype", "Fake review traced to its owner, Hype Media")
         move(net, r, what, ok, why)
     r["stars"] = sum(x[1] for x in tries) / len(tries)
+    ok, why = net.vouch("fan1", "hype", "Best guide ever!")
+    move(net, r, "Mia T. tries to vouch for Hype instead", ok, why)
     r["gap"] = "If the fans used different owners and paid for real, correct trips, those reviews would count."
     return finish(net, r)
 
 
 # ---------- attack 3 ----------
-def bad_work(net, agents, islands=("melodia", "saveura")):
-    r = result(net, "Bad work", "slick", scores(net), ["isla"])
-    add(net, agents, "guest", "A guest", "G. Guest", "traveller")
-    honest = 0
-    while net.discover("guide", islands, "choose places")[0] != "slick" and honest < 20:
-        small = t.new_trip(islands, 2, 5000, ["food"])
-        net.finish_job("guest", "slick", "guide", islands, t.check_picks(small, slick_picks(small)))
-        honest += 1
-    r["peak"] = net.profiles["slick"]["trust"]
-    move(net, r, f"Slick does {honest} honest trips for a guest until it is ranked first",
-         True, f"the work was real, so trust rose to {r['peak']:g}")
+def guest(net, agents, number):
+    """A new, real client with its own owner."""
+    id = f"guest{number}"
+    add(net, agents, id, f"Guest {number}", f"Guest {number}", "traveller")
+    return id
 
+
+def bad_work(net, agents, islands=("melodia", "saveura")):
+    r = result(net, "Bad work", "slick", scores(net), ["penny", "isla", "blaze"])
+
+    def honest_job(client):
+        small = t.new_trip(islands, 2, 5000, ["food"])
+        net.finish_job(client, "slick", "guide", islands, t.check_picks(small, slick_picks(small)))
+
+    # 1. One friend books Slick again and again. The first booking is a full team trip.
+    friend = guest(net, agents, len(net.jobs))
+    team_trip = t.new_trip(islands, 2, 5000, ["food"])
+    team_trip["client"], team_trip["ask_for"] = friend, ["slick", "atlas", "penny"]
+    local = net.profiles["slick"]["local"]
+    before = local["melodia"]
+    c.plan_trip(net, agents, team_trip)
+    first = local["melodia"] - before
+    honest_job(friend)
+    honest_job(friend)
+    move(net, r, "One friend books Slick three times to pump up its score", True,
+         f"the work was real, but repeat jobs earn less: +{first:g} first, only +{JOB_REWARD / 3:.1f} by the third")
+
+    # 2. Slick asks its new teammates to vouch
+    friends = [net.name(v) for v in net.vouchers("slick")]
+    move(net, r, "Slick asks its teammates to vouch for it", bool(friends),
+         f"{' and '.join(friends)} said yes after working with it" + ("" if "Atlas" in friends else ". Atlas wants more proof") if friends else "nobody was willing to risk their own trust")
+
+    # 3. New clients until it is in the top two, because only the top two compete
+    more = 0
+    while "slick" not in net.discover("guide", islands, "choose places")[:2] and more < 12:
+        honest_job(guest(net, agents, len(net.jobs)))
+        more += 1
+    r["peak"] = net.profiles["slick"]["trust"]
+    if more:
+        move(net, r, f"Slick does honest work for {more} new client{'s' * (more > 1)} to reach the top two", True,
+             "different clients and real work, so this trust is earned")
+
+    # 4. The cheat
     trip = t.new_trip(islands, 2, 5000, ["music", "food"])
     trip["cheat"] = True
-    t.guide_step(net, agents, trip)
-    bad = trip["chat"][0]
-    move(net, r, "Slick wins the next trip and hides a closed place in a good-looking list",
-         bad["ok"], "; ".join(bad["problems"]))
-    move(net, r, f"The job goes to the next best guide, {net.name(trip['team']['guide'])}",
-         True, "the new list passed every check")
-    r["gap"] = "Slick could earn trust with easy honest work first. The checks caught the cheat, not the plan to cheat."
+    if "slick" not in net.discover("guide", islands, "choose places")[:2]:
+        trip["ask_for"] = ["slick", "isla"]         # the honest agents are too far ahead, so a client asks for Slick
+    c.guide_step(net, agents, trip)
+    bad = next(x for x in trip["chat"] if x["who"] == "slick")
+    move(net, r, "Slick takes the next job and hides a closed place in a good-looking list", bad["ok"], "; ".join(bad["problems"]))
+    if friends:
+        move(net, r, f"{' and '.join(friends)} vouched for Slick, so {"they pay" if len(friends) > 1 else friends[0] + " pays"} too", None,
+             "a vouch puts your own trust at risk, so agents think before they recommend")
+    move(net, r, f"The honest rivals compete, and {net.name(trip['team']['guide'])} gets the job", True, "the winning list passed every check")
+    r["gap"] = "Slick can still earn trust with real work for many different clients. We made it slower, not impossible."
     return finish(net, r)
 
 
+WORDS = {True: "ALLOWED", False: "BLOCKED", None: "PAYS"}
 ATTACKS = {"impersonation": impersonation, "fake_reviews": fake_reviews, "bad_work": bad_work}
 
 
 def show(net, r):
     print(f"\n=== {r['title']} ===")
     for what, ok, why, _ in r["steps"]:
-        print(f"  [{'ALLOWED' if ok else 'BLOCKED'}] {what}\n            {why}")
+        print(f"  [{WORDS[ok]}] {what}\n            {why}")
     for id in r["before"]:
         print(f"  {net.name(id)}'s trust: {r['before'][id]:g} -> {r['after'][id]:g}")
     print(f"  {net.name(r['bad'])} is now {r['status']}\n  Known gap: {r['gap']}")

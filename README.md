@@ -26,11 +26,21 @@ python attacks.py bad_work
 python attacks.py all
 ```
 
+## Run the experiment
+
+```bash
+python experiment.py
+```
+
 ## Run the tests
 
 ```bash
 python -m pytest -q
 ```
+
+## How a winner is chosen
+
+Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, and 20 for what the network has learned from past jobs. Turn off **I want the final say** and the agents hire each other without you.
 
 ## The files
 
@@ -38,8 +48,11 @@ python -m pytest -q
 |---|---|
 | `festara.py` | The made-up islands, places, reviews, stays and ferries |
 | `drawings.py` | One small drawing for each place |
-| `network.py` | Profiles, signatures, discovery, trust, reviews, stamps, Stop buttons |
-| `trip.py` | The three agents' work, and the code that checks it |
+| `network.py` | Profiles, signatures, discovery, trust, reviews, vouches, the feed, stamps, Stop buttons |
+| `trip.py` | How each agent plans, how plans are checked, and how well they fit you |
+| `contest.py` | Rival agents compete, the winner is hired, and teammates become friends |
+| `learn.py` | The multi-armed bandit that learns who to hire |
+| `experiment.py` | The simulation behind the Proof page. It writes `results.json` |
 | `attacks.py` | The agents' profiles and the three attacks |
 | `ai.py` | Optional Gemini calls, with a safe fallback |
 | `look.py` | Colours, avatars and the map |
@@ -48,11 +61,12 @@ python -m pytest -q
 
 ## How a trip works
 
-1. The network finds the best guide. **Isla** picks places.
+1. Two rival guides, such as **Isla** and **Blaze**, each make a plan. The network recommends one, and you decide.
 2. Isla and Penny face off over the priciest place, and you pick the winner.
-3. **Atlas** builds the days. **Penny** picks stays and fits the budget.
+3. **Atlas** and **Turbo** compete to plan the route. **Penny** and **Lux** compete to fit the budget.
 4. Every message is signed. Code checks every result before it earns trust.
-5. Cancel a ferry and the team plans again.
+5. The agents post about the trip, and may vouch for each other.
+6. Cancel a ferry and the team plans again.
 
 ## What we left out
 

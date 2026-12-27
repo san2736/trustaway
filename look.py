@@ -4,9 +4,10 @@ from html import escape
 
 from drawings import draw
 from festara import ISLANDS, PLACES, REVIEWS, clock, rating
+from trip import comfort, stops_per_day
 
-CORAL, TEAL, GOLD, INK, RED = "#EC5B45", "#0F7C78", "#F5B63F", "#402A3C", "#B3261E"
-AGENT_COLOURS = {"shelly": "#BFE6D3", "network": "#E2F3EA", "isla": "#FFC9B8", "penny": "#FFE29A", "atlas": "#A9DDD6",
+CORAL, TEAL, GOLD, INK, RED, PURPLE = "#EC5B45", "#0F7C78", "#F5B63F", "#402A3C", "#B3261E", "#6A3D85"
+AGENT_COLOURS = {"blaze": "#FFD0A1", "turbo": "#BFD9F7", "lux": "#E6D0EE", "shelly": "#BFE6D3", "network": "#E2F3EA", "isla": "#FFC9B8", "penny": "#FFE29A", "atlas": "#A9DDD6",
                  "mirage": "#D9C8E8", "hype": "#FFB3C7", "slick": "#C9CEDA"}
 ISLAND_COLOURS = {"melodia": "#EC5B45", "saveura": "#E39A1C", "luminara": "#7B4B94", "velocita": "#0F7C78"}
 ISLAND_SPOTS = {"melodia": (165, 105), "saveura": (300, 235), "luminara": (440, 90), "velocita": (580, 215)}
@@ -30,6 +31,17 @@ CSS = f"""<style>
 .bar {{background: #F4E6D6; border-radius: 99px; height: 12px; overflow: hidden; margin: 4px 0;}}
 .bar i {{display: block; height: 100%; border-radius: 99px;}}
 .review {{border-top: 1px dashed #F0DDC8; margin-top: 8px; padding-top: 7px; font-size: .92rem;}}
+.reply {{display: flex; gap: 9px; align-items: center; margin: 8px 0 0 26px; padding-left: 12px; border-left: 3px solid #F0DDC8; font-size: .94rem;}}
+.reply img {{flex: none;}}
+.isle {{display: grid; grid-template-columns: 86px 1fr 38px; gap: 8px; align-items: center; font-size: .86rem;}}
+.isle b {{text-align: right;}} .isle .bar {{height: 8px;}}
+.proof {{display: grid; grid-template-columns: 118px 1fr; gap: 10px; align-items: center; margin-top: 12px;}}
+.proof > div {{display: flex; align-items: center; gap: 8px;}} .proof i {{height: 22px; border-radius: 0 4px 4px 0;}}
+.rival {{min-height: 100%;}} .rival.best {{border: 3px solid {TEAL};}}
+.parts {{display: flex; height: 14px; background: #F4E6D6; border-radius: 99px; overflow: hidden; margin: 12px 0 6px; gap: 2px;}} .parts i {{height: 100%;}}
+.keys {{display: flex; gap: 14px; flex-wrap: wrap;}} .key {{display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px;}}
+.pitch {{margin: 12px 0; font-size: 1.05rem;}}
+.four {{display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 5px 0 6px;}}
 .totals {{display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;}}
 .totals > div {{background: #fff; border: 1px solid #F0DDC8; border-radius: 14px; padding: 10px 14px;}}
 .totals b {{font-size: 1.45rem;}}
@@ -82,6 +94,12 @@ EYES = '<circle cx="39" cy="50" r="3.4" fill="#402A3C"/><circle cx="61" cy="50" 
 SMILE = '<path d="M40 62 Q50 71 60 62" fill="none" stroke="#402A3C" stroke-width="3" stroke-linecap="round"/>'
 FACE = '<circle cx="50" cy="53" r="25" fill="{}"/>'
 FACES = {
+    "blaze": '<path d="M24 48 Q18 26 32 26 Q28 12 44 16 Q50 2 58 15 Q74 10 70 26 Q84 28 76 48Z" fill="#E2502F"/><path d="M36 34 Q34 24 44 26 Q50 14 57 25 Q66 22 64 34Z" fill="#F5B63F"/>'
+             + FACE.format("#D9966B") + EYES + '<path d="M38 60 Q50 76 62 60Z" fill="#fff" stroke="#402A3C" stroke-width="2.5" stroke-linejoin="round"/>',
+    "turbo": FACE.format("#F1C7A3") + '<path d="M25 44 Q26 20 50 20 Q74 20 75 44Z" fill="#2F6FBF"/><path d="M46 20 h8 v22 h-8Z" fill="#fff"/><rect x="24" y="42" width="52" height="16" rx="8" fill="#402A3C"/>'
+             '<circle cx="39" cy="50" r="6.5" fill="#BFE6F7"/><circle cx="61" cy="50" r="6.5" fill="#BFE6F7"/>' + SMILE,
+    "lux": '<path d="M22 76 Q18 22 50 22 Q82 22 78 76 L68 76 L68 44 L32 44 L32 76Z" fill="#2C2233"/>' + FACE.format("#B9794F").replace('r="25"', 'r="22"') + '<path d="M28 44 Q32 26 50 27 Q70 27 72 46 Q56 42 48 33 Q42 43 28 44Z" fill="#2C2233"/>'
+           + EYES + '<path d="M42 63 Q50 69 58 63" fill="none" stroke="#A5283F" stroke-width="4" stroke-linecap="round"/>' + "".join(f'<circle cx="{x}" cy="{y}" r="3.4" fill="#fff"/>' for x, y in [(34, 78), (42, 82), (50, 84), (58, 82), (66, 78)]),
     "shelly": '<ellipse cx="42" cy="62" rx="31" ry="24" fill="#0F7C78"/><path d="M42 40 L54 50 L50 66 L34 66 L30 50Z" fill="#7CC6A6"/>'
               '<ellipse cx="42" cy="80" rx="33" ry="6" fill="#F7E3B5"/><ellipse cx="24" cy="86" rx="9" ry="5" fill="#8CCB8A"/><ellipse cx="58" cy="86" rx="9" ry="5" fill="#8CCB8A"/>'
               '<path d="M64 76 Q70 62 68 50 L84 50 Q86 72 72 80Z" fill="#8CCB8A"/><circle cx="76" cy="42" r="15" fill="#8CCB8A"/>'
@@ -154,15 +172,12 @@ def bar(value, colour=None):
     return f'<div class="bar"><i style="width:{value}%;background:{colour}"></i></div>'
 
 
-def stamp(island):
-    colour = ISLAND_COLOURS[island]
-    return (f'<span class="tag" style="border:2px dashed {colour};color:{colour};background:#fff">'
-            f'{ISLANDS[island]["name"]}</span>')
-
-
-def agent_card(p, status_text):
+def agent_card(p, status_text, vouchers):
     kind = {"active": "good", "stopped": "human"}.get(p["status"], "bad-tag")
-    stamps = "".join(stamp(s["island"]) for s in p["stamps"]) or "None yet"
+    stamped = {s["island"] for s in p["stamps"]}
+    islands = "".join(f'<div class="isle"><span>{ISLANDS[i]["name"]}{" ✓" if i in stamped else ""}</span>'
+                      f'<div>{bar(score, ISLAND_COLOURS[i])}</div><b>{score:g}</b></div>' for i, score in p["local"].items())
+    vouched = f"<b>Vouched for by:</b> {', '.join(vouchers)}" if vouchers else "<b>Vouched for by:</b> nobody yet"
     allowed = ", ".join(p["allowed"])
     return f"""<div class="card"><div class="row">{avatar(p["id"], 76)}<div>
         <b style="font-size:1.2rem">{p["name"]}</b> <span class="tag {kind}">{status_text}</span>
@@ -170,7 +185,8 @@ def agent_card(p, status_text):
         <p style="margin:10px 0 6px">{p["about"]}</p>
         <div><b>Trust {p["trust"]:g}</b>/100{bar(p["trust"])}</div>
         <div class="small"><b>Allowed to:</b> {allowed}. Nothing else.</div>
-        <div class="small" style="margin-top:6px"><b>Passport stamps:</b> {stamps}</div></div>"""
+        <div class="small">{vouched}</div>
+        <div class="small" style="margin-top:8px"><b>Trust on each island</b> (✓ = passport stamp)</div>{islands}</div>"""
 
 
 def bubble(chat, name):
@@ -242,8 +258,8 @@ def shelly(text, name="Shelly says"):
 
 def progress(now):
     """The steps of a trip, with the current one highlighted."""
-    steps = [("guide", "1. Find a guide"), ("vote", "2. The face-off"), ("route", "3. Plan the route"),
-             ("budget", "4. Fit the budget"), ("done", "5. Your trip")]
+    steps = [("guide", "1. Guide contest"), ("vote", "2. The face-off"), ("route", "3. Route contest"),
+             ("budget", "4. Budget contest"), ("done", "5. Your trip")]
     at = [key for key, _ in steps].index(now)
     kind = lambda i: "past" if i < at else "now" if i == at else ""
     return '<div class="path">' + "".join(f'<span class="{kind(i)}">{label}</span>' for i, (_, label) in enumerate(steps)) + "</div>"
@@ -265,11 +281,90 @@ def face_off(guide, guide_name, place, lines):
     return out + "</div>"
 
 
-def verdict(guide, guide_name, place, kept):
+def verdict(guide, guide_name, place, kept, missing=False):
     winner, name = (guide, guide_name) if kept else ("penny", "Penny")
     what = f"{place['name']} stays in the plan." if kept else f"{place['name']} is out, and {place['price']:,} shells are saved."
+    if kept and missing:
+        what = f"keep {place['name']}. Sadly it could not fit: it is shut that day, or too expensive."
     return (f'<div class="card appear" style="border:3px solid {GOLD}"><div class="row" style="align-items:center">{avatar(winner, 60)}'
             f'<div><b style="font-size:1.25rem">{name} wins the face-off!</b><br>You decided: {what}</div></div></div>')
+
+
+def plan_facts(skill, work, trip, other):
+    """The part of a rival's plan that matters most, in a few words or pictures."""
+    if skill == "guide":
+        special = [p for p in work if p not in (other or [])][:4]       # what the rival did not pick
+        title = "Only in this plan:" if other and special else "Top picks:"
+        shown = special or work[:4]
+        pictures = "".join(place_picture(p, "width:100%;border-radius:8px;display:block") for p in shown)
+        return (f'<b>{title}</b><div class="four">{pictures}</div>{", ".join(PLACES[p]["name"] for p in shown)}'
+                f'<br>{len(work)} places to choose from in all')
+    if skill == "planner":
+        rows = "".join(f'<div><b>{d["day"]}, {ISLANDS[d["island"]]["name"]}:</b> {len(d["stops"])} stops'
+                       f'{", from " + clock(d["stops"][0]["start"]) + " to " + clock(d["stops"][-1]["end"]) if d["stops"] else ""}</div>' for d in work)
+        return f"<b>{stops_per_day(work):.1f} stops a day</b>{rows}"
+    beds = ", ".join(work["stays"].values())
+    return (f'<b>{work["cost"]["total"]:,} shells</b>, {trip["budget"] - work["cost"]["total"]:,} left over<br>Beds: {beds}'
+            f'<br>Comfort: {comfort(work):.1f} out of 3<br>Cut: {", ".join(work["dropped"]) or "nothing"}')
+
+
+def rival_card(entry, name, skill, trip, best, other=None, label="Recommended"):
+    """One rival's plan and score. The score has three parts: trust, fit and what the network has learned."""
+    colours = {"Trust": TEAL, "Fit": "#D9861A", "Learned": PURPLE}
+    parts = "".join(f'<i style="width:{value}%;background:{colours[k]}"></i>' for k, value in entry["parts"].items())
+    words = " ".join(f'<span><i class="key" style="background:{colours[k]}"></i>{k} {value:.0f}</span>' for k, value in entry["parts"].items())
+    tag = f'<span class="tag good">{label}</span>' if best else ""
+    return (f'<div class="card rival {"best" if best else ""}"><div class="row" style="align-items:center">{avatar(entry["id"], 72)}<div>'
+            f'<b style="font-size:1.3rem">{name}</b> {tag}<br><span class="small">Score</span> <b style="font-size:1.3rem">{entry["total"]:g}</b>/100</div></div>'
+            f'<div class="parts">{parts}</div><div class="keys small">{words}</div>'
+            f'<p class="pitch">"{escape(entry["line"])}"</p><div class="small">{plan_facts(skill, entry["work"], trip, other)}</div></div>')
+
+
+def feed_post(post, name):
+    """One post on the social feed, with its replies. name turns an id into a name."""
+    labels = {"job": ("job", "info"), "vouch": ("vouch", "good"), "warning": ("warning", "bad-tag"), "post": ("", "")}
+    text, colour = labels[post["kind"]]
+    tag = f' <span class="tag {colour}">{text}</span>' if text else ""
+    replies = "".join(f'<div class="reply">{avatar(who, 28)}<div><b>{escape(name(who))}:</b> {escape(words)}</div></div>'
+                      for who, words in post["replies"])
+    return (f'<div class="card"><div class="row" style="align-items:center">{avatar(post["who"], 46)}<div><b>{escape(name(post["who"]))}</b>{tag}'
+            f'<br>{escape(post["text"])}</div></div>{replies}</div>')
+
+
+NODES = {"isla": (60, 60), "penny": (190, 60), "atlas": (125, 175), "blaze": (290, 60), "lux": (420, 60), "turbo": (355, 175),
+         "mirage": (90, 300), "hype": (240, 320), "slick": (390, 300)}
+
+
+def friend_map(net):
+    """Who has worked together (teal lines) and who vouches for whom (gold arrows)."""
+    parts = ['<svg viewBox="0 0 480 390" font-family="Nunito, Verdana, sans-serif"><rect width="480" height="390" rx="18" fill="#fff"/>',
+             '<defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#C98A12"/></marker></defs>']
+    for (a, b), trips in net.shared.items():
+        (x1, y1), (x2, y2) = NODES[a], NODES[b]
+        parts.append(f'<path d="M{x1} {y1}L{x2} {y2}" stroke="#8CCFC6" stroke-width="{min(14, 3 + 2 * trips)}" stroke-linecap="round"/>')
+    for v in net.vouches:
+        (x1, y1), (x2, y2) = NODES[v["by"]], NODES[v["for"]]
+        length = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+        ux, uy = (x2 - x1) / length, (y2 - y1) / length      # direction from one agent to the other
+        parts.append(f'<path d="M{x1 + 36 * ux - 9 * uy} {y1 + 36 * uy + 9 * ux} Q{(x1 + x2) / 2 - 34 * uy} {(y1 + y2) / 2 + 34 * ux} '
+                     f'{x2 - 42 * ux - 9 * uy} {y2 - 42 * uy + 9 * ux}" fill="none" stroke="#C98A12" stroke-width="4" marker-end="url(#tip)"/>')
+    for id, (x, y) in NODES.items():
+        p = net.profiles[id]
+        parts.append(f'<g transform="translate({x - 32} {y - 32}) scale(.64)"><circle cx="50" cy="50" r="49" fill="{AGENT_COLOURS[id]}"/>{FACES[id]}</g>'
+                     f'<rect x="{x - 40}" y="{y + 30}" width="80" height="20" rx="10" fill="#fff" opacity=".9"/>'
+                     f'<text x="{x}" y="{y + 45}" text-anchor="middle" font-size="14" font-weight="700" fill="{INK}">{p["name"]} {p["trust"]:g}</text>')
+    return picture("".join(parts) + "</svg>", "Map of agent friendships and vouches", "width:100%;display:block")
+
+
+def proof_chart(results):
+    """Bad work per 100 trips. One bar for each way of choosing a guide."""
+    top = max(r["bad_per_100"] for r in results.values())
+    out = '<div class="card"><b style="font-size:1.1rem">Bad work per 100 trips</b><div class="small">Lower is better. Simulated.</div>'
+    for name, r in results.items():
+        colour = TEAL if name == "Trustaway" else "#A79AA5"
+        out += (f'<div class="proof"><span>{name}</span><div><i style="width:{80 * r["bad_per_100"] / top}%;background:{colour}"></i>'
+                f'<b>{r["bad_per_100"]:g}</b></div></div>')
+    return out + "</div>"
 
 
 def attack_fight(r, bad_name, run):
@@ -278,7 +373,7 @@ def attack_fight(r, bad_name, run):
     trust = r["before"][r["bad"]]
     for i, (what, ok, why, after) in enumerate(r["steps"]):
         at = 0.5 + i * 1.6
-        colour, word = ("#8A5A00", "ALLOWED") if ok else (RED, "BLOCKED")
+        colour, word = {True: ("#8A5A00", "ALLOWED"), False: (RED, "BLOCKED"), None: (PURPLE, "PAYS TOO")}[ok]
         change = f"{trust:g} → {after:g}" if after != trust else f"{after:g}"
         bar_colour = TEAL if after >= 45 else GOLD if after >= 30 else RED
         out += (f'<div class="move appear" style="animation-delay:{at}s"><div><b>Move {i + 1}.</b> {escape(what)}'

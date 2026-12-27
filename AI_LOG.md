@@ -15,6 +15,8 @@ AI tool used: Claude.
 - Asked for a penalty for wrong work
 - Tested the first version and found it hard to navigate: chose Shelly the turtle as a guide
 - Asked for the disagreement and attacks to be shown as fights
+- Chose to focus on the social part: vouching, trust for each island, less trust for repeat jobs, and an experiment
+- Saw that the agents had no real competition: added rivals Blaze, Turbo and Lux, with the final say left to the traveller
 - Asked for a phone version, drawings of places and place reviews
 
 **What AI got wrong, and what changed**
@@ -23,7 +25,12 @@ AI tool used: Claude.
 - The app crashed when a trip had no messages yet: fixed
 - Avatars and the map were invisible, because Streamlit removes raw SVG: now shown as images
 - The first version hid the Isla and Penny argument in a small box: now a full face-off
-- Day plans were too full on day 1 and empty on day 2: now at most 3 stops a day
+- The live app crashed for pages left open during an update: they now restart cleanly
+- The first experiment was unfair to star ratings: fixed, and star ratings now do better late on
+- Claimed the network chose agents, when each job had only one honest agent: now two compete
+- In the first contest Isla won 87% of the time and learning barely mattered: rebalanced the scores
+- Expected learning to catch more cheats. The experiment showed no difference, and the app says so
+- Day plans were too full on day 1 and empty on day 2: now Atlas plans at most 3 stops a day
 
 **An idea of mine that changed**
 - I asked if Mirage's penalty could go to Isla. We kept it on Mirage, because otherwise anyone could ruin a rival by pretending to be them.

@@ -1,0 +1,26 @@
+{
+  "Random choice": {
+    "bad_per_100": 16.5,
+    "spread": 2.7,
+    "first_50": 17.0,
+    "last_50": 15.9
+  },
+  "Star ratings": {
+    "bad_per_100": 5.6,
+    "spread": 1.2,
+    "first_50": 12.2,
+    "last_50": 2.4
+  },
+  "Trust only": {
+    "bad_per_100": 3.8,
+    "spread": 1.6,
+    "first_50": 4.5,
+    "last_50": 3.8
+  },
+  "Trustaway": {
+    "bad_per_100": 3.8,
+    "spread": 1.6,
+    "first_50": 4.5,
+    "last_50": 3.8
+  }
+}

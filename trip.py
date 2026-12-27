@@ -1,18 +1,10 @@
-"""Planning a trip: three agents do the work, and plain code checks each result."""
+"""Making a trip: how each agent plans, how plain code checks the plan, and how well it fits the traveller."""
 from itertools import permutations
 
-import ai
 from festara import DAYS, FERRY_LEAVES, ISLANDS, PLACES, STAYS, clock, ferry, is_open, rating
 
-GAP = 0.5            # half an hour to get between places
-STOPS_PER_DAY = 3
+GAP = 0.5            # it takes at least half an hour to get between places
 SPARE = 0.10         # Penny keeps 10% of the budget for emergencies
-
-PERSONAS = {
-    "isla": "Isla, a warm, nostalgic and slightly dramatic local guide who loves evenings",
-    "penny": "Penny, a witty, competitive bargain hunter who is secretly generous",
-    "atlas": "Atlas, a calm, dry-humoured route planner who worries about ferries",
-}
 
 
 # ---------- step 1: the guide picks places ----------
@@ -22,27 +14,19 @@ def nights_per_island(trip):
     return {island: each + (i < extra) for i, island in enumerate(trip["islands"])}
 
 
-def pick_places(trip):
-    """Hidden gem first, then your interests, good reviews and evening places."""
+def pick_places(trip, style="isla"):
+    """Isla likes hidden gems and evenings, and is nervous about thrills. Blaze likes thrills and famous (pricey) places. Both use your interests."""
+    def points(p):
+        score = 3 * (p["interest"] in trip["interests"]) + rating(p["id"])
+        if style == "blaze":
+            return score + 4 * (p["interest"] == "thrills") + p["price"] / 300
+        return score + 4 * p["gem"] + (p["opens"] >= 17) - 3 * (p["interest"] == "thrills")
+
     picks = []
     for island, days in nights_per_island(trip).items():
         options = [p for p in PLACES.values() if p["island"] == island and p["closed_day"] != "all"]
-        options.sort(key=lambda p: -(5 * p["gem"] + 3 * (p["interest"] in trip["interests"]) + rating(p["id"]) + (p["opens"] >= 17)))
-        picks += [p["id"] for p in options[:3 * days]]
+        picks += [p["id"] for p in sorted(options, key=points, reverse=True)[:min(8, 4 * days)]]
     return picks
-
-
-def pick_with_ai(trip):
-    """Gemini may choose the places, but only from the real list. Otherwise use pick_places."""
-    backup = pick_places(trip)
-    allowed = {p["id"]: [p["name"], p["island"], p["interest"], p["price"], rating(p["id"])] for p in PLACES.values()
-               if p["island"] in trip["islands"] and p["closed_day"] != "all"}
-    answer = ai.ask(f"You are {PERSONAS['isla']}. Choose {len(backup)} places, spread over every island, for a "
-                    f"traveller who likes {trip['interests']}. Places (name, island, type, price, stars): {allowed}. Reply as JSON: "
-                    '{"picks": ["id", ...]}')
-    chosen = answer.get("picks") if answer else None
-    chosen = [id for id in chosen if id in allowed] if isinstance(chosen, list) else []
-    return list(dict.fromkeys(chosen + backup))[:len(backup)]
 
 
 def check_picks(trip, picks):
@@ -67,7 +51,9 @@ def best_order(trip):
     return min(permutations(trip["islands"]), key=sea_time)
 
 
-def build_route(trip, picks):
+def build_route(trip, picks, style="atlas"):
+    """Atlas plans 3 stops a day with an hour between them. Turbo plans up to 5 with half an hour."""
+    gap, most = (GAP, 5) if style == "turbo" else (1, 3)
     nights = nights_per_island(trip)
     left, days, previous = list(picks), [], None
     for island in best_order(trip):
@@ -77,8 +63,8 @@ def build_route(trip, picks):
             now = 9
             if n == 0 and previous:
                 day["boat"] = ferry(previous, island, trip["cancelled"])
-                now = FERRY_LEAVES + day["boat"]["hours"] + GAP
-            while len(day["stops"]) < STOPS_PER_DAY:
+                now = FERRY_LEAVES + day["boat"]["hours"] + gap
+            while len(day["stops"]) < most:
                 options = []
                 for id in left:
                     p = PLACES[id]
@@ -89,10 +75,22 @@ def build_route(trip, picks):
                     break
                 start, _, id = min(options)          # the place we can start soonest
                 day["stops"].append({"place": id, "start": start, "end": start + PLACES[id]["hours"]})
-                now = start + PLACES[id]["hours"] + GAP
+                now = start + PLACES[id]["hours"] + gap
                 left.remove(id)
             days.append(day)
         previous = island
+    return days
+
+
+def route_with_favourite(trip, picks, style):
+    """If you voted to keep a place and it did not fit, make room by leaving out other places on that island."""
+    days, keep = build_route(trip, picks, style), trip["keep"]
+    while keep and keep not in [s["place"] for d in days for s in d["stops"]]:
+        others = [s["place"] for d in days if d["island"] == PLACES[keep]["island"] for s in d["stops"]]
+        if not others:
+            return build_route(trip, trip["picks"], style)      # it is shut on every day we are there
+        picks = [p for p in picks if p != others[-1]]
+        days = build_route(trip, picks, style)
     return days
 
 
@@ -143,11 +141,16 @@ def smallest_budget(trip):
     return int(add_up(empty_days, cheapest)["total"] / (1 - SPARE)) + 1
 
 
-def fit_budget(trip, days, keep=None):
-    """Drop the priciest stops until it fits, then upgrade one stay if money is left."""
-    limit = trip["budget"] * (1 - SPARE)
+def fit_budget(trip, days, keep=None, style="penny"):
+    """Penny starts with the cheapest beds and keeps 10% spare. Lux starts nicer and keeps only 3%."""
+    limit = trip["budget"] * (1 - (0.03 if style == "lux" else SPARE))
     days = [{**d, "stops": list(d["stops"])} for d in days]
-    stays = {i: min(STAYS[i], key=STAYS[i].get) for i in trip["islands"]}
+    beds = {i: sorted(STAYS[i], key=STAYS[i].get) for i in trip["islands"]}      # cheapest first
+    stays = {i: beds[i][0] for i in beds}
+    if style == "lux":
+        nicer = {i: beds[i][1] for i in beds}
+        if add_up([{**d, "stops": []} for d in days], nicer)["total"] <= 0.7 * limit:
+            stays = nicer
     dropped = []
     while add_up(days, stays)["total"] > limit:
         stops = [(PLACES[s["place"]]["price"], s["place"] != keep, d, s) for d in days for s in d["stops"]]
@@ -157,12 +160,14 @@ def fit_budget(trip, days, keep=None):
         _, _, day, stop = max(stops, key=lambda x: (x[1], x[0]))   # the place you voted for goes last
         day["stops"].remove(stop)
         dropped.append(PLACES[stop["place"]]["name"])
-    treat = None
+    upgrades = []
     for island in stays:
-        for stay in sorted(STAYS[island], key=STAYS[island].get, reverse=True):
-            if not treat and stay != stays[island] and add_up(days, {**stays, island: stay})["total"] <= limit:
-                stays[island] = treat = stay
-    return {"days": days, "stays": stays, "cost": add_up(days, stays), "dropped": dropped, "treat": treat}
+        for stay in reversed(beds[island]):
+            better = STAYS[island][stay] > STAYS[island][stays[island]]
+            if better and (style == "lux" or not upgrades) and add_up(days, {**stays, island: stay})["total"] <= limit:
+                stays[island] = stay
+                upgrades.append(stay)
+    return {"days": days, "stays": stays, "cost": add_up(days, stays), "dropped": dropped, "upgrades": upgrades}
 
 
 def check_budget(trip, plan):
@@ -174,125 +179,44 @@ def check_budget(trip, plan):
     return problems
 
 
-# ---------- putting the team together ----------
-def hire(net, agents, trip, skill, permission, finder, do_work, check, client="you"):
-    """Find the best agent, get signed work, check it. If it fails, try the next agent."""
-    for id in net.discover(skill, trip["islands"], permission):
-        score = net.match_score(id, trip["islands"])
-        net.note(finder, f"Chose {net.name(id)} for the {skill} job", f"Best match for these islands: {score:g} points")
-        work, line = do_work(id)
-        accepted, _ = net.receive(agents[id].write(line, work), sent_by=id)
-        if not accepted:
-            continue
-        problems = check(work)
-        job = net.finish_job(client, id, skill, trip["islands"], problems)
-        trip["chat"].append({"who": id, "text": line, "ok": not problems, "problems": problems})
-        if not problems:
-            trip["team"][skill], trip["job_ids"][skill] = id, job["id"]
-            return work
-    raise RuntimeError(f"No {skill} is available. They may be stopped or suspended.")
+# ---------- how well does a plan fit this traveller? (0 to 100) ----------
+def guide_fit(trip, picks):
+    """50 points for your interests, 30 for the kind of trip you want, 20 for good reviews."""
+    here = [p for p in PLACES.values() if p["island"] in trip["islands"] and p["closed_day"] != "all"]
+    special = [p["id"] for p in here if (p["interest"] == "thrills" if trip["vibe"] == "Big thrills" else p["gem"])]
+    matches = [PLACES[p]["interest"] in trip["interests"] or not trip["interests"] for p in picks]
+    stars = sum(rating(p) for p in picks) / len(picks)
+    return round(50 * sum(matches) / len(picks) + 30 * len(set(special) & set(picks)) / len(special) + 20 * (stars - 3) / 2)
 
 
-def speak(trip, id, facts, backup):
-    return ai.say(PERSONAS[id], facts, backup) if trip["use_ai"] else backup
+def stops_per_day(days):
+    return sum(len(d["stops"]) for d in days) / len(days)
 
 
-def new_trip(islands, days, budget, interests, start="Fri", use_ai=False):
+def planner_fit(trip, days):
+    """Relaxed travellers want about 2.5 stops a day. Busy ones want about 4."""
+    wanted = 4 if trip["pace"] == "Packed" else 2.5
+    return round(max(0, 100 - 40 * abs(stops_per_day(days) - wanted)))
+
+
+def comfort(plan):
+    """1 is the cheapest bed on each island, 3 is the best."""
+    beds = {i: sorted(STAYS[i], key=STAYS[i].get) for i in plan["stays"]}
+    return sum(beds[i].index(stay) + 1 for i, stay in plan["stays"].items()) / len(beds)
+
+
+def budget_fit(trip, plan):
+    """Savers want money left over. Treat-me travellers want better beds."""
+    if trip["money"] == "Treat me":
+        return round(100 * comfort(plan) / 3)
+    return round(min(100, 400 * (1 - plan["cost"]["total"] / trip["budget"])))
+
+
+def new_trip(islands, days, budget, interests, start="Fri", use_ai=False, vibe="Hidden gems", pace="Relaxed",
+             money="Save", you_decide=False):
     return {"islands": list(islands), "days": days, "budget": budget, "interests": list(interests), "start": start,
-            "cancelled": [], "chat": [], "team": {}, "job_ids": {}, "keep": None,
-            "use_ai": use_ai}
-
-
-def guide_step(net, agents, trip):
-    def work(id):
-        if id in BAD_GUIDES:
-            picks = BAD_GUIDES[id](trip)
-        else:
-            picks = pick_with_ai(trip) if trip["use_ai"] else pick_places(trip)
-        gems = [PLACES[p]["name"] for p in picks if p in PLACES and PLACES[p]["gem"]]
-        facts = f"I picked {len(picks)} places, and you must not miss {gems[0] if gems else 'the evenings'}."
-        line = LINES.get(id) or speak(trip, "isla", facts, "Oh, you'll never forget this. " + facts)
-        return picks, line
-    trip["picks"] = hire(net, agents, trip, "guide", "choose places", "you", work, lambda w: check_picks(trip, w))
-    trip["argument"] = max(trip["picks"], key=lambda id: PLACES[id]["price"])   # the priciest place
-    trip["fight"] = fight_lines(trip, trip["team"]["guide"])
-
-
-def fight_lines(trip, guide):
-    """The guide and Penny take turns: guide, Penny, guide, Penny."""
-    place = PLACES[trip["argument"]]
-    share = round(100 * place["price"] / trip["budget"])
-    island = ISLANDS[place["island"]]["name"]
-    backup = [f"{place['name']} is the heart of {island}. We cannot skip it!",
-              f"It costs {place['price']:,} shells. That is {share}% of the whole budget!",
-              "In ten years you will remember that evening, not the price.",
-              "In ten years I will still remember the price."]
-    if not trip["use_ai"] or guide != "isla":
-        return backup
-    answer = ai.ask(f"Write a funny, friendly argument for a travel app. A is {PERSONAS['isla']} and wants to keep "
-                    f"{place['name']} on {island}. B is {PERSONAS['penny']} and wants to skip it. It costs "
-                    f"{place['price']} shells, {share}% of the budget. Add no other facts. Four lines in the order "
-                    'A, B, A, B, each under 18 words. Reply as JSON: {"lines": ["", "", "", ""]}')
-    lines = answer.get("lines") if answer else None
-    good = isinstance(lines, list) and len(lines) == 4 and all(isinstance(x, str) and x for x in lines)
-    return lines if good else backup
-
-
-def vote_step(net, trip, keep):
-    """You settle the argument between the guide and Penny over the priciest place."""
-    place, name = trip["argument"], PLACES[trip["argument"]]["name"]
-    if keep:
-        trip["keep"] = place
-    else:
-        trip["picks"] = [p for p in trip["picks"] if p != place]
-    trip["kept"] = keep
-    net.note("You", f"Voted to {'keep' if keep else 'skip'} {name}", "Traveller vote", "human")
-
-
-def route_step(net, agents, trip):
-    def work(id):
-        days = build_route(trip, trip["picks"])
-        order = " then ".join(dict.fromkeys(ISLANDS[d["island"]]["name"] for d in days))
-        missed = len(trip["picks"]) - sum(len(d["stops"]) for d in days)
-        facts = f"The order is {order}, with half an hour between stops."
-        if missed:
-            facts += f" I could not fit {missed} of the places."
-        return days, speak(trip, "atlas", facts, facts + " Nobody runs for a ferry on my watch.")
-    trip["route"] = hire(net, agents, trip, "planner", "plan routes", trip["team"]["guide"], work,
-                         lambda w: check_route(trip, w))
-
-
-def budget_step(net, agents, trip):
-    def work(id):
-        plan = fit_budget(trip, trip["route"], trip["keep"])
-        facts = f"It comes to {plan['cost']['total']:,} shells out of {trip['budget']:,}."
-        if plan["dropped"]:
-            facts += f" I cut {', '.join(plan['dropped'])}."
-        if plan["treat"]:
-            facts += f" I saved enough for one treat: {plan['treat']}."
-        return plan, speak(trip, "penny", facts, facts + " You're welcome.")
-    trip["plan"] = hire(net, agents, trip, "budget", "spend budget", trip["team"]["planner"], work,
-                        lambda w: check_budget(trip, w))
-
-
-def cancel_ferry(net, trip):
-    """Surprise: the first fast ferry in the plan is cancelled."""
-    order = list(dict.fromkeys(d["island"] for d in trip["route"]))
-    pair = tuple(sorted(order[:2]))
-    trip["cancelled"].append(pair)
-    names = " and ".join(ISLANDS[i]["name"] for i in pair)
-    net.note("Festara Ferries", f"Ferry between {names} cancelled", "Storm warning", "bad")
-    trip["chat"].append({"who": "storm", "text": f"the ferry between {names} is cancelled. The team must plan again."})
-
-
-def plan_trip(net, agents, trip, keep=False):
-    """Run every step in one go. The app runs the same steps one at a time."""
-    guide_step(net, agents, trip)
-    vote_step(net, trip, keep)
-    route_step(net, agents, trip)
-    budget_step(net, agents, trip)
-    return trip
-
-
-# Bad agents add their own way of working here (see attacks.py).
-BAD_GUIDES, LINES = {}, {}
+            "vibe": vibe, "pace": pace, "money": money, "you_decide": you_decide, "use_ai": use_ai, "client": "you",
+            "ask_for": [],          # agents this client asked for by name
+            "cancelled": [], "keep": None, "team": {}, "job_ids": {}, "counted": False,
+            "contest": None,        # the contest being decided now
+            "history": [], "chat": [], "posts": []}
