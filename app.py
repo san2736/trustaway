@@ -105,7 +105,7 @@ if stopped:
             S.stage, S.error = S.failed, None
         st.rerun()
 if S.get("demo_over") and page == shelly.HOW:
-    st.success("**Demo complete.** Three agents planned a trip, 3 attacks were blocked, and trust decided the last contest. Here is the proof that it helps.")
+    st.success("**Demo complete.** Three agents planned a trip, 3 attacks were blocked, and a bad record decided the last contest. Here is the proof that it helps.")
 if S.demo is not None:
     with st.container(horizontal=True, vertical_alignment="center"):
         st.markdown(f"**Judge demo, part {S.demo + 1} of {len(DEMO) + 1}:** " + ("the agents plan a trip and hire each other" if S.demo == 0 else ATTACK_NAMES[DEMO[S.demo - 1][0]]))
