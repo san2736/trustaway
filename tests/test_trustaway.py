@@ -254,3 +254,83 @@ def test_shortlist_explains_everyone(world):
     rows = net.screen("guide", ["melodia"], "choose places")
     assert len(rows) == 5 and sum(r["in"] for r in rows) == 2
     assert next(r for r in rows if r["id"] == "mirage")["why"] == "suspended"
+
+
+def test_ai_lines_with_figures_are_rejected():
+    for bad in ["8,650 shells remaining!", "Only nine percent of the budget", "Half off, darling", "", None, 7]:
+        assert ai.safe(bad) is None
+    assert ai.safe("Darling, that view is divine!")
+
+
+def test_every_number_is_written_by_code(monkeypatch, world):
+    net, agents = world
+    monkeypatch.setattr(ai, "ask", lambda prompt: {"line": "8,650 shells remaining!", "picks": []})
+    trip = t.new_trip(["melodia", "saveura"], 3, 9000, ["music"], use_ai=True)
+    for step, job in [(c.guide_step, "guide"), (c.route_step, "planner"), (c.budget_step, "budget")]:
+        step(net, agents, trip)
+        assert all("8,650" not in e["line"] for e in trip["contest"]["entries"])
+        if job == "budget":
+            for e in trip["contest"]["entries"]:
+                left = trip["budget"] - e["work"]["cost"]["total"]
+                assert f"{left:,} of your 9,000 are left" in e["line"]
+        c.choose(net, trip, trip["contest"]["entries"][0]["id"])
+
+
+def test_no_plan_has_an_empty_day_and_relaxed_days_end_by_ten():
+    for islands in (["saveura"], ["melodia", "velocita"], list(ISLANDS)):
+        for start, days, pace in itertools.product(DAYS, range(len(islands), 8), ("Relaxed", "Packed")):
+            trip = t.new_trip(islands, days, 9000, ["nightlife"], start, pace=pace)
+            for guide, planner in itertools.product(("isla", "blaze"), ("atlas", "turbo")):
+                route = t.build_route(trip, t.pick_places(trip, guide), planner)
+                assert t.check_route(trip, route) + [d for d in route if not d["stops"]] == []
+                assert pace == "Packed" or all(s["end"] <= 22 for d in route for s in d["stops"])
+
+
+def test_one_star_takes_back_a_whole_job(world):
+    net, agents = world
+    job = net.finish_job("you", "isla", "guide", ["melodia"], [])
+    before = net.profiles["isla"]["local"]["melodia"]
+    net.review("you", "isla", 1, job["id"])
+    assert net.profiles["isla"]["local"]["melodia"] == before - 5
+
+
+def test_caught_cheats_get_no_curiosity_bonus():
+    slick = next(e for e in attacks.trust_test()["entries"] if e["id"] == "slick")
+    assert slick["parts"]["Learned"] == 0
+
+
+def test_random_ai_answers_never_break_a_trip_or_punish_honest_agents(monkeypatch):
+    import random
+    dice = random.Random(1)
+    junk = ["atlantis", "m9", 7, None, ["m1"]]
+
+    def random_answer(prompt):
+        if dice.random() < 0.15:
+            return None
+        picks = dice.sample([*PLACES, *junk], dice.randrange(0, 20))
+        return {"picks": picks if dice.random() < 0.9 else "m1", "line": dice.choice(["Hello!", "9,999 shells left!", 5, None, "See the Lava Slide!"]),
+                **{id: dice.choice(["Wonderful!", "Just nine shells!", 3]) for id in ("isla", "blaze", "atlas", "turbo", "penny", "lux")}}
+
+    monkeypatch.setattr(ai, "ask", random_answer)
+    for _ in range(300):
+        net, agents = attacks.start_network()
+        islands = dice.sample(list(ISLANDS), dice.randrange(1, 5))
+        trip = t.new_trip(islands, dice.randrange(len(islands), 8), 0, dice.sample(INTERESTS, dice.randrange(0, 4)), dice.choice(DAYS), use_ai=True,
+                          vibe=dice.choice([None, "Hidden gems", "Big thrills"]), pace=dice.choice([None, "Relaxed", "Packed"]), money=dice.choice([None, "Save", "Treat me"]))
+        trip["budget"] = t.smallest_budget(trip) + dice.randrange(0, 9000)
+
+        def hire(step):
+            step(net, agents, trip)
+            if trip["contest"]:
+                c.choose(net, trip, dice.choice(trip["contest"]["entries"])["id"])
+        for step in (c.guide_step, c.route_step, c.budget_step):
+            hire(step)
+        c.team_talk(net, trip)
+        c.wrap_up(net, agents, trip, dice.random() < 0.5)
+        if len(islands) > 1:
+            c.cancel_ferry(net, trip)
+            hire(c.route_step)
+            hire(c.budget_step)
+            c.wrap_up(net, agents, trip)
+        assert t.check_budget(trip, trip["plan"]) == []
+        assert all(net.profiles[id]["status"] == "active" for id in attacks.GOOD)

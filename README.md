@@ -105,7 +105,7 @@ Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, an
 
 ## What is AI and what is fixed code
 
-Gemini chooses places for the guides and writes what the agents say. Fixed code finds agents, plans routes, adds up costs, counts votes, checks every plan and sets trust.
+Gemini chooses places for the guides and writes what the agents say. Fixed code finds agents, plans routes, adds up costs, counts votes, checks every plan and sets trust. The AI may not write figures: a line with a number in it is thrown away, so every number comes from the code.
 
 ## What we left out
 

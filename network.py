@@ -9,6 +9,7 @@ from learn import Learner
 
 START_TRUST = 40      # every new agent starts here
 JOB_REWARD = 5        # trust gained for a first checked job. Repeat jobs for one client earn less
+REVIEW_EFFECT = {1: -5, 2: -2.5, 3: 0, 4: 0.5, 5: 1}     # one star takes back a whole job's trust
 VOUCH_NEEDS = 50      # an agent needs this much trust before it can vouch
 VOUCH_BONUS = 3       # match points from each vouch (two count at most)
 VOUCH_LOSS = 5        # trust a voucher loses if the agent it vouched for cheats
@@ -130,7 +131,8 @@ class Network:
         for id in [*ranked, *[p["id"] for p in self.profiles.values() if p["skill"] == skill and p["id"] not in ranked]]:
             p = self.profiles[id]
             if id in ranked:
-                why = f"{self.match_score(id, islands):g} points"
+                extra = VOUCH_BONUS * min(2, len(self.vouchers(id)))
+                why = f"{self.match_score(id, islands):g} points" + (f" (+{extra} from vouches)" if extra else "")
             elif p["status"] != "active":
                 why = p["status"]
             elif permission not in p["allowed"]:
@@ -182,6 +184,8 @@ class Network:
             self.change_trust(voucher, -VOUCH_LOSS, f"Vouched for {self.name(id)}, who cheated")
             self.post(voucher, f"I vouched for {self.name(id)}, and I was wrong. That cost me {VOUCH_LOSS} trust.", "warning")
         self.vouches = [v for v in self.vouches if id not in (v["for"], v["by"])]
+        self.learner.add(id, 0)
+        self.learner.caught.add(id)
         if p["status"] != "suspended":
             p["status"] = "suspended"
             self.note(id, "Suspended", "Until a person reviews this agent", "bad")
@@ -205,8 +209,7 @@ class Network:
                     self.penalise(worker, f"Fake review traced to its owner, {self.profiles[worker]['owner']}")
             return False, problem
         self.reviews.append({"job": job_id, "reviewer": reviewer, "worker": worker, "stars": stars})
-        # 3 stars changes nothing. A trusted reviewer counts for more. The most is 2 points.
-        self.change_trust(worker, (stars - 3) * self.profiles[reviewer]["trust"] / 100,
+        self.change_trust(worker, REVIEW_EFFECT[stars],
                           f"{stars}-star review from {self.name(reviewer)}", job["islands"])
         return True, "counted"
 

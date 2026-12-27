@@ -4,6 +4,7 @@ import sys
 import contest as c
 import trip as t
 from festara import ISLANDS, PLACES
+from learn import Learner
 from network import JOB_REWARD, Agent, Network
 
 ALL = list(ISLANDS)
@@ -50,6 +51,7 @@ def start_network():
             practice = t.new_trip(ALL, 4, 12000, ["culture", "food"], vibe=vibe, pace=pace, money=money)
             practice["client"], practice["ask_for"] = name, team
             c.plan_trip(net, agents, practice)
+    net.learner = Learner()         # practice earns trust, but learning starts equal for everyone
     return net, agents
 
 

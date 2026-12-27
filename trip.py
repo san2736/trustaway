@@ -1,9 +1,12 @@
 """Making a trip: how each agent plans, how plain code checks the plan, and how well it fits the traveller."""
+from copy import deepcopy
 from itertools import permutations
+from math import ceil
 
 from festara import DAYS, FERRY_LEAVES, ISLANDS, PLACES, STAYS, clock, ferry, is_open, rating
 
 GAP = 0.5            # it takes at least half an hour to get between places
+LATEST = {"Relaxed": 22}      # a relaxed day ends by 10 PM. Other days may run until midnight
 SPARE = 0.10         # Penny keeps 10% of the budget for emergencies
 
 
@@ -30,7 +33,8 @@ def pick_places(trip, style="isla"):
 
 
 def check_picks(trip, picks):
-    problems = []
+    problems = [f"nothing was picked on {ISLANDS[i]['name']}" for i in trip["islands"]
+                if not any(PLACES.get(id, {}).get("island") == i for id in picks)]
     for id in picks:
         place = PLACES.get(id)
         if not place:
@@ -54,6 +58,7 @@ def best_order(trip):
 def build_route(trip, picks, style="atlas"):
     """Atlas plans 3 stops a day with an hour between them. Turbo plans up to 5 with half an hour."""
     gap, most = (GAP, 5) if style == "turbo" else (1, 3)
+    latest = LATEST.get(trip["pace"], 24)
     nights = nights_per_island(trip)
     left, days, previous = list(picks), [], None
     for island in best_order(trip):
@@ -64,12 +69,14 @@ def build_route(trip, picks, style="atlas"):
             if n == 0 and previous:
                 day["boat"] = ferry(previous, island, trip["cancelled"])
                 now = FERRY_LEAVES + day["boat"]["hours"] + gap
-            while len(day["stops"]) < most:
+            here = sum(PLACES[id]["island"] == island for id in left)
+            fair = ceil(here / (nights[island] - n))            # save some places for the other days here
+            while len(day["stops"]) < min(most, fair):
                 options = []
                 for id in left:
                     p = PLACES[id]
                     start = max(now, p["opens"])
-                    if p["island"] == island and is_open(p, day["day"]) and start + p["hours"] <= p["closes"]:
+                    if p["island"] == island and is_open(p, day["day"]) and start + p["hours"] <= min(p["closes"], latest):
                         options.append((start, p["closes"], id))
                 if not options:
                     break
@@ -79,7 +86,20 @@ def build_route(trip, picks, style="atlas"):
                 left.remove(id)
             days.append(day)
         previous = island
+    fill_empty_days(days, latest)
     return days
+
+
+def fill_empty_days(days, latest):
+    """If a day has nothing, move one stop there from a fuller day on the same island."""
+    for empty in [d for d in days if not d["stops"]]:
+        for full in [d for d in days if d["island"] == empty["island"] and len(d["stops"]) > 1]:
+            for stop in full["stops"]:
+                p = PLACES[stop["place"]]
+                start = max(FERRY_LEAVES + empty["boat"]["hours"] + 1 if empty["boat"] else 9, p["opens"])
+                if not empty["stops"] and is_open(p, empty["day"]) and start + p["hours"] <= min(p["closes"], latest):
+                    empty["stops"] = [{"place": p["id"], "start": start, "end": start + p["hours"]}]
+                    full["stops"] = [s for s in full["stops"] if s is not stop]
 
 
 def check_route(trip, days):
@@ -109,8 +129,17 @@ def check_route(trip, days):
             if s["start"] < free_from:
                 problems.append(f"no time to reach {p['name']} by {clock(s['start'])}")
             free_from = s["end"] + GAP
+            if s["end"] > LATEST.get(trip["pace"], 24):
+                problems.append(f"{p['name']} ends too late for a relaxed day")
         previous = d["island"]
     return problems
+
+
+def check_no_empty_day(trip, days):
+    """An empty day is the planner's fault only if a stop from a fuller day could have filled it."""
+    fixed = deepcopy(days)
+    fill_empty_days(fixed, LATEST.get(trip["pace"], 24))
+    return [f"{old['day']} is empty" for old, new in zip(days, fixed) if new["stops"] and not old["stops"]]
 
 
 # ---------- step 3: the budget agent picks stays and adds up the cost ----------
@@ -144,7 +173,7 @@ def fit_budget(trip, days, style="penny"):
         stops = [(PLACES[s["place"]]["price"], d, s) for d in days for s in d["stops"] if PLACES[s["place"]]["price"]]
         if not stops:
             break
-        _, day, stop = max(stops, key=lambda x: x[0])
+        _, day, stop = max(stops, key=lambda x: (len(x[1]["stops"]) > 1, x[0]))     # empty a day only as a last resort
         day["stops"].remove(stop)
         dropped.append(PLACES[stop["place"]]["name"])
     upgrades = []
@@ -171,11 +200,17 @@ def check_budget(trip, plan):
 def guide_fit(trip, picks):
     """50 points for your interests, 30 for the kind of trip you want, 20 for good reviews."""
     here = [p for p in PLACES.values() if p["island"] in trip["islands"] and p["closed_day"] != "all"]
-    thrills, gems = [p["id"] for p in here if p["interest"] == "thrills"], [p["id"] for p in here if p["gem"]]
-    special = {"Big thrills": thrills, "Hidden gems": gems}.get(trip["vibe"], thrills + gems)
+    thrills = [p["id"] for p in here if p["interest"] == "thrills"]
+    special = thrills if trip["vibe"] == "Big thrills" else [p["id"] for p in here if p["gem"]]
     matches = [PLACES[p]["interest"] in trip["interests"] or not trip["interests"] for p in picks]
     stars = sum(rating(p) for p in picks) / len(picks)
-    return round(50 * sum(matches) / len(picks) + 30 * len(set(special) & set(picks)) / len(special) + 20 * (stars - 3) / 2)
+    liked, reviews = sum(matches) / len(picks), (stars - 3) / 2
+    if not trip["vibe"]:                # no preference, so those 30 points move to interests and reviews
+        return round(70 * liked + 30 * reviews)
+    vibe = len(set(special) & set(picks)) / len(special)
+    if trip["vibe"] == "Hidden gems":   # quiet trips also lose points for loud, busy places
+        vibe -= 0.5 * len(set(thrills) & set(picks)) / len(thrills)
+    return round(50 * liked + 30 * max(0, vibe) + 20 * reviews)
 
 
 def stops_per_day(days):

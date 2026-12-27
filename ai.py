@@ -1,6 +1,7 @@
 """Optional Gemini. With no key, or if a call fails, agents use their built-in choices and lines."""
 import json
 import os
+import re
 
 import requests
 
@@ -41,9 +42,17 @@ def ask(prompt):
         return None
 
 
-def say(persona, facts, backup):
-    """One short line in the agent's voice. The facts always come from the code."""
-    answer = ask(f'You are {persona}. In one friendly sentence under 30 words, say this without '
-                 f'adding any facts: "{facts}". Reply as JSON: {{"line": "..."}}')
-    line = answer.get("line") if answer else None
-    return line if isinstance(line, str) and line else backup
+FIGURES = re.compile(r"\d|%|\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|twenty|thirty|forty|fifty|"
+                     r"sixty|seventy|eighty|ninety|hundred|thousand|percent|half|double|twice)\b", re.IGNORECASE)
+
+
+def safe(line):
+    """Accept a line from the AI only if it is short and has no figures. Fixed code writes every number."""
+    return line if isinstance(line, str) and 0 < len(line) < 240 and not FIGURES.search(line) else None
+
+
+def catchphrase(persona, job, backup):
+    """One short line of personality. The facts are written by the code and shown next to it."""
+    answer = ask(f"You are {persona}. You just finished {job}. Say one short, funny sentence in character, under 15 words. "
+                 'Do not describe the plan. Use no numbers, prices, places or times. Reply as JSON: {"line": "..."}')
+    return (safe(answer.get("line")) if answer else None) or backup

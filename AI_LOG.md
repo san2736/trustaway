@@ -18,7 +18,7 @@ AI tool used: Claude.
 - Chose to focus on the social part: vouching, trust for each island, less trust for repeat jobs, and an experiment
 - Saw that the agents had no real competition: added rivals Blaze, Turbo and Lux, with the final say left to the traveller
 - Noticed the same three agents were always recommended, and asked for automatic card battles and less on each page
-- Got a judge-style review of the live app and asked for its fixes
+- Got two judge-style reviews of the live app and asked for their fixes
 - Asked for a phone version, drawings of places and place reviews
 
 **What AI got wrong, and what changed**
@@ -40,6 +40,10 @@ AI tool used: Claude.
 - Agents earned trust before the final trip was checked, and two caught cheats stayed active: both fixed
 - Blamed Mirage for a fake message without proving who delivered it: whoever delivers now signs too
 - Stricter suspensions made the experiment slightly worse (3.8 to 4.4 bad jobs per 100): kept, and shown on the Proof page
+- Gemini wrote that 8,650 shells were left when that was the cost: the AI may no longer write any figures
+- If Gemini forgot an island, the planner would have been punished for the guide's mistake: fixed, and tested with 300 random AI answers
+- A caught cheat still got a bonus for being less tested: removed
+- Practice trips gave some agents a head start in learning: learning now starts equal
 - Day plans were too full on day 1 and empty on day 2: now Atlas plans at most 3 stops a day
 
 **An idea of mine that changed**

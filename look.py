@@ -347,7 +347,7 @@ def proof_chart(results):
 
 def attack_fight(r, bad_name, run, top):
     """Attacker against the network. Each move appears, gets its stamp, then the trust bar moves."""
-    out = f'<div class="stage dark" data-run="{run}">{top}'
+    head, out = f'<div class="stage dark" data-run="{run}">{top}', ""
     trust = r["before"][r["bad"]]
     for i, (what, ok, why, after) in enumerate(r["steps"]):
         at = 1.6 + i * 1.6
@@ -361,5 +361,6 @@ def attack_fight(r, bad_name, run, top):
                 f'background:{bar_colour};animation-delay:{at + .8}s"></i></div></div></div>')
         trust = after
     end = "is suspended" if r["status"] == "suspended" else f"ends with {trust:g} trust"
-    return out + (f'<div class="card appear" style="margin:14px 0 0;text-align:center;animation-delay:{1.6 + len(r["steps"]) * 1.6}s">'
-                  f'<b style="font-size:1.3rem">The network wins. {bad_name} {end}.</b></div></div>')
+    verdict = (f'<div style="margin:10px 0 8px"><div class="end appear" style="animation-delay:{1.6 + len(r["steps"]) * 1.6}s">'
+               f'The network wins. {bad_name} {end}, trust {r["before"][r["bad"]]:g} → {trust:g}</div></div>')
+    return head + verdict + out + "</div>"

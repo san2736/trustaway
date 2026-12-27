@@ -11,31 +11,34 @@ CARDS = {
     "isla": ("The Storyteller", "#E0604A", "Hidden Gem Glow"), "blaze": ("The Thrill Seeker", "#D9481C", "Volcano Blast"),
     "atlas": ("The Navigator", "#0F7C78", "Perfect Timing"), "turbo": ("The Speedster", "#2F6FBF", "Full Throttle"),
     "penny": ("The Bargain Hunter", "#C98A12", "Coin Storm"), "lux": ("The Connoisseur", "#7B4B94", "Golden View"),
-    "mirage": ("The Impostor", "#56336B", ""), "hype": ("The Show-off", "#D92E68", ""), "slick": ("The Charmer", "#3C3C4C", ""),
+    "mirage": ("The Impostor", "#56336B", "False Face"), "hype": ("The Show-off", "#D92E68", "Big Talk"), "slick": ("The Charmer", "#3C3C4C", "Silver Tongue"),
     "network": ("The Guardian", "#0F7C78", ""),
 }
 FIRST_HIT, ROUND = 1.6, 1.9                 # seconds
 LENGTH = FIRST_HIT + 3 * ROUND + 1.2        # how long a whole battle lasts
 
 CSS = """<style>
-.stage {border-radius: 24px; padding: 20px 18px 24px; background: radial-gradient(circle at 50% 35%, #FFF3D6, #FFD39A 55%, #F2936B); overflow: hidden; color: #402A3C;}
+.stage {border-radius: 24px; padding: 14px 16px 16px; background: radial-gradient(circle at 50% 35%, #FFF3D6, #FFD39A 55%, #F2936B); overflow: hidden; color: #402A3C;}
 .stage.dark {background: radial-gradient(circle at 50% 35%, #E9E1F4, #B9A6D3 60%, #7B6199);}
-.fighters {display: grid; grid-template-columns: minmax(0, 270px) 70px minmax(0, 270px); justify-content: center; align-items: center; gap: 14px;}
+.fighters {display: grid; grid-template-columns: minmax(0, 230px) 70px minmax(0, 230px); justify-content: center; align-items: center; gap: 14px;}
 .trio {display: grid; grid-template-columns: repeat(3, minmax(0, 230px)); justify-content: center; gap: 16px;}
 .fcard {border-radius: 20px; padding: 9px; background: var(--c); box-shadow: 0 10px 24px #402A3C44;}
 .fcard > div {background: #FFFDF8; border-radius: 13px; padding: 10px 12px 12px;}
-.fcard .top {display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; font-size: 1.15rem;}
+.fcard .top {display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 1.15rem;}
 .fcard .art {border-radius: 10px; margin: 7px 0; text-align: center; background: repeating-conic-gradient(from 0deg, var(--l) 0 12deg, #fff 12deg 24deg);}
 .fcard .title {font-size: .84rem; font-weight: 700; color: var(--c); text-align: center;}
 .hp {height: 15px; border-radius: 99px; background: #E9DDD0; overflow: hidden; display: flex; margin-top: 7px;}
 .hp i {display: block; height: 100%; flex: none;}
 .versus {width: 70px; height: 70px; line-height: 70px; border-radius: 50%; background: #402A3C; color: #fff; text-align: center; font-weight: 800; font-size: 1.6rem;}
-.calls {position: relative; height: 62px; margin-top: 16px;}
+.calls {position: relative; height: 50px; margin-top: 12px;}
 .call {position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; opacity: 0;}
 .call span {background: #402A3C; color: #fff; border-radius: 14px; padding: 9px 20px; font-size: 1.05rem; text-align: center;}
 .call b {color: #FFD986; white-space: nowrap;}
-.end {text-align: center; font-size: 1.5rem; font-weight: 800; background: #fff; border-radius: 14px; padding: 10px; }
-.say {background: #fff; border-radius: 14px; padding: 9px 13px; margin-top: 10px; min-height: 74px;}
+.end {text-align: center; font-size: 1.3rem; font-weight: 800; background: #fff; border-radius: 14px; padding: 8px; }
+.dark .fcard .title, .dark .fcard .art {display: none;} .dark .fighters {grid-template-columns: minmax(0, 230px) 44px minmax(0, 230px);} .dark .versus {width: 44px; height: 44px; line-height: 44px; font-size: 1rem;}
+.dark .fcard {padding: 6px;} .dark .fcard > div {padding: 7px 12px;} .dark .mini {display: inline-block;} .mini {display: none; margin-right: 9px; vertical-align: middle;}
+.dark .move {margin-top: 6px; padding: 6px 16px;} .dark .seal {font-size: .95rem; padding: 2px 0;}
+.say {background: #fff; border-radius: 14px; padding: 9px 13px; margin-top: 10px; min-height: 56px;}
 .ballot {text-align: center; font-weight: 800; border: 3px solid; border-radius: 10px; margin: 10px auto 0; width: 110px; transform: rotate(-5deg); background: #fff;}
 
 @keyframes in-isla {from {opacity: 0; transform: translateY(-120px) rotate(-14deg);} 60% {transform: translateY(12px) rotate(4deg);}}
@@ -71,9 +74,10 @@ CSS = """<style>
 def card(id, name, corner="", hp="", moves="", fainted="", enter=0):
     """One agent card. enter is the delay before it arrives, in its own style. moves is its CSS animation in the fight."""
     title, colour, _ = CARDS[id]
-    face = picture(f'<svg viewBox="0 0 100 100">{FACES[id]}</svg>', id, "width:128px;height:128px")
+    face = picture(f'<svg viewBox="0 0 100 100">{FACES[id]}</svg>', id, "width:96px;height:96px")
+    small = picture(f'<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" fill="{AGENT_COLOURS[id]}"/>{FACES[id]}</svg>', id, "width:44px;height:44px;vertical-align:middle")
     return (f'<div style="animation: in-{id} 1s {enter}s both"><div style="animation: {moves or "none"}"><div class="{"fainted" if fainted else ""}" style="animation: {fainted or "none"}">'
-            f'<div class="fcard" style="--c:{colour};--l:{AGENT_COLOURS[id]}"><div><div class="top"><span>{escape(name)}</span><span>{corner}</span></div>'
+            f'<div class="fcard" style="--c:{colour};--l:{AGENT_COLOURS[id]}"><div><div class="top"><span><span class="mini">{small}</span>{escape(name)}</span><span>{corner}</span></div>'
             f'<div class="art">{face}</div><div class="title">{title}</div>{hp}</div></div></div></div></div>')
 
 
