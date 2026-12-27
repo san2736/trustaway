@@ -1,0 +1,9 @@
+[theme]
+base = "light"
+primaryColor = "#B93A26"
+backgroundColor = "#FFF7EC"
+secondaryBackgroundColor = "#FCEAD6"
+textColor = "#402A3C"
+font = "Nunito:https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap"
+headingFont = "Fredoka:https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap"
+baseRadius = "large"
