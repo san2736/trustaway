@@ -110,6 +110,7 @@ def pick_option(trip, id, job, options, describe, backup):
     if trip["use_ai"]:
         record["choice"], said = ai.decide(PERSONAS[id], about_traveller(trip), job, record["options"], record)
     plan = options[record["choice"]]
+    record["said"], record["own_line"] = said or backup, bool(said)
     return plan, f"{describe(plan)} {said or backup}", record
 
 
@@ -132,8 +133,9 @@ def pick_with_ai(trip, id):
         return backup, line, record
     allowed = {p["id"]: [p["name"], p["island"], p["interest"], p["price"], rating(p["id"])] for p in PLACES.values()
                if p["island"] in trip["islands"] and p["closed_day"] != "all"}
-    answer = ai.ask(f"You are {PERSONAS[id]}. A rival guide wants this job too. Choose {len(backup)} different places, spread over "
-                    f"every island, that fit this traveller and your own taste. {about_traveller(trip)} Places (name, island, type, price, stars): "
+    share = ", ".join(f"{sum(PLACES[p]['island'] == i for p in backup)} on {ISLANDS[i]['name']}" for i in trip["islands"])
+    answer = ai.ask(f"You are {PERSONAS[id]}. A rival guide wants this job too. Choose {len(backup)} different places: {share}. Use only ids from the "
+                    f"list below. Pick what fits this traveller and your own taste. {about_traveller(trip)} Places (name, island, type, price, stars): "
                     f'{allowed}. Reply as JSON: {{"picks": ["id", ...], "line": "your pitch to the traveller, under 25 words: name one place you picked and say why it suits them"}}', record)
     chosen = answer.get("picks") if answer else None
     if not isinstance(chosen, list):
@@ -145,7 +147,9 @@ def pick_with_ai(trip, id):
         picks += list(dict.fromkeys(own + spare))[:len(spare)]
     said = ai.safe(answer.get("line"))
     named = [p["id"] for p in PLACES.values() if said and p["name"].lower() in said.lower()]
-    if len(real) == len(chosen) and said and all(p in picks for p in named):       # it may only mention places it picked
+    invented = any(p not in PLACES for p in chosen if isinstance(p, str))
+    record["own_line"] = bool(named) and not invented and all(p in picks for p in named)      # the pitch must name places it really picked
+    if record["own_line"]:
         line = said
     record["note"] = f"Gemini named {len(chosen)} places. The code used {len(set(real) & set(picks))} of them and filled {len(picks) - len(set(real) & set(picks))} gaps."
     return picks, line, record

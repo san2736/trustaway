@@ -379,3 +379,16 @@ def test_judge_can_send_a_real_message_but_not_a_changed_or_copied_one(world):
     assert send({**letter, "signature": "not even hex"})[0] is False
     assert send(letter)[0] is True and send(letter)[0] is False
     assert net.profiles["isla"]["trust"] == 50
+
+
+def test_a_good_line_survives_when_the_ai_picks_a_place_on_the_wrong_island(monkeypatch):
+    trip = t.new_trip(["melodia"], 1, 3000, ["music"], use_ai=True)
+    asked = []
+    def fake(prompt, record=None):
+        asked.append(prompt)
+        record.update(model="test", seconds=1, prompt=prompt, reply="{}")
+        return {"picks": ["m4", "v1"], "line": "Whistling Caves will sing to you."}
+    monkeypatch.setattr(ai, "ask", fake)
+    picks, line, record = c.pick_with_ai(trip, "isla")
+    assert "on Melodia" in asked[0] and "v1" not in picks and "m4" in picks
+    assert line == "Whistling Caves will sing to you." and record["own_line"]

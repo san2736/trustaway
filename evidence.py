@@ -20,7 +20,7 @@ def label(record):
 def mini_plan(entry, skill, trip, other):
     """The proposal, short enough to fit under a card while the battle plays."""
     return (f'<div class="proposal">{label(entry["ai"])}<div class="small">{look.plan_facts(skill, entry["work"], trip, other, short=True)}</div>'
-            f'<div class="pitch">"{escape(entry["line"])}"</div></div>')
+            f'<div class="pitch">"{escape(entry["ai"].get("said") or entry["line"])}"</div></div>')
 
 
 def show_contest(c, trip, net):
@@ -43,6 +43,8 @@ def show_contest(c, trip, net):
                 st.markdown("**Only one plan passed the checks,** so there was nothing to choose.")
             if ai.get("note"):
                 st.markdown(ai["note"])
+            if ai.get("model") and not ai.get("own_line"):
+                st.markdown("Gemini's line broke one of our rules, so the agent said a built-in line instead.")
             if ai.get("model"):
                 st.markdown(f"**What Gemini replied** ({ai['model']}, {ai['seconds']:.2f} seconds)")
                 st.code(ai["reply"], language="json", wrap_lines=True)

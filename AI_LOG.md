@@ -49,6 +49,8 @@ AI tool used: Claude.
 - The planners and budget agents only used AI to write lines: Gemini now makes a real choice between plans the code has checked
 - The battles showed scores but not the plans or the proof: both plans, the AI's reply and the signature are now visible
 - Gemini wrote an unkind phrase about money: such words are now rejected
+- On the live app, Gemini picked places on an island that was not in the trip, because our instruction was unclear: it now gets the exact islands and numbers
+- The evidence said "Live Gemini" even when a built-in line had replaced Gemini's: it now says so
 
 **An idea of mine that changed**
 - I asked if Mirage's penalty could go to Isla. We kept it on Mirage, because otherwise anyone could ruin a rival by pretending to be them.
