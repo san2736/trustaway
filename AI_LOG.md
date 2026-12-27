@@ -27,6 +27,7 @@
 - The same three agents were always recommended: I asked for this to be fixed
 - The fights were not clear and there was too much on one page: I asked for automatic card battles, for good agents too
 - I removed two answers from the Rules page that I should explain myself
+- Streamlit puts quiet apps to sleep: I asked for a GitHub Action that opens the app every 3 hours and wakes it up
 - I cut the tests from 37 to 9, so I can explain every one
 
 *What I asked for after reviews*
