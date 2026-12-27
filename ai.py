@@ -6,8 +6,8 @@ import time
 
 import requests
 
-# The first model is quick. If it fails or hits its free limit, the second one is tried.
-MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash"]
+# The first model is quick, but sometimes a call hangs, so we stop waiting and ask it again. Then the second model is tried.
+TRIES = [("gemini-3.1-flash-lite", 4), ("gemini-3.1-flash-lite", 4), ("gemini-3.5-flash", 8)]      # (model, seconds to wait)
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 STATUS = {"last": "not used yet"}       # shown in the sidebar
 
@@ -33,11 +33,11 @@ def ask(prompt, record=None):
     if not key:
         return None
     chosen = setting("GEMINI_MODEL")        # optional: put a model name in Secrets to use it first
-    for model in dict.fromkeys(([chosen] if chosen else []) + MODELS):
+    for model, wait in ([(chosen, 8)] if chosen else []) + TRIES:
         started = time.time()
         try:
             reply = requests.post(
-                URL.format(model), headers={"x-goog-api-key": key}, timeout=8,
+                URL.format(model), headers={"x-goog-api-key": key}, timeout=wait,
                 json={"contents": [{"parts": [{"text": WORLD + prompt}]}],
                       "generationConfig": {"responseMimeType": "application/json"}})
             reply.raise_for_status()
