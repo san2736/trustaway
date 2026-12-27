@@ -3,8 +3,8 @@ from base64 import b64encode
 from html import escape
 
 from drawings import draw
-from festara import ISLANDS, PLACES, REVIEWS, clock, rating
-from trip import comfort, stops_per_day
+from festara import CROWDED, ISLANDS, PLACES, REVIEWS, clock, rating
+from trip import comfort, crowded_stops, stops_per_day
 
 CORAL, TEAL, GOLD, INK, RED, PURPLE = "#EC5B45", "#0F7C78", "#F5B63F", "#402A3C", "#B3261E", "#6A3D85"
 AGENT_COLOURS = {"blaze": "#FFD0A1", "turbo": "#BFD9F7", "lux": "#E6D0EE", "shelly": "#BFE6D3", "network": "#E2F3EA", "isla": "#FFC9B8", "penny": "#FFE29A", "atlas": "#A9DDD6",
@@ -257,6 +257,25 @@ def log_rows(entries, zone):
     return "".join(f'<div class="log"><span class="small">{e["time"].astimezone(zone).isoformat(sep=" ", timespec="milliseconds")[11:23]}</span><b>{escape(e["who"])}</b>'
                    f'<div><span class="tag {names[e["kind"]]}">{escape(e["action"])}</span><br>'
                    f'<span class="small">Why: {escape(e["reason"])}</span></div></div>' for e in entries)
+
+
+def travel_check(team, names, days):
+    """Reminders before you go: papers from the guide, crowds from the planner. The app cannot check visas or live traffic."""
+    guide, planner = team["guide"], team["planner"]
+    gap = "half an hour" if planner == "turbo" else "an hour"
+    papers = "Quick check before you go! Carry a valid ID. Coming from another country? Check your visa and travel documents too."
+    busy = crowded_stops(days)
+    if busy:
+        day, stop = busy[0]
+        opens, closes = CROWDED[day["island"]]
+        crowds = (f"Beware of the crowds! {PLACES[stop['place']]['name']} on {day['day']} starts at {clock(stop['start'])}, and "
+                  f"{ISLANDS[day['island']]['name']} is packed from {clock(opens)} to {clock(closes)}. Leave early and don't be late!")
+        if len(busy) > 1:
+            crowds += f" {len(busy) - 1} more {'stop is' if len(busy) == 2 else 'stops are'} in busy hours too."
+    else:
+        crowds = f"Good news: no stop starts in the crowded hours. I left at least {gap} between places, so don't be late!"
+    return "".join(f'<div class="row">{avatar(who, 52)}<div class="bubble"><b>{names[who]}</b> <span class="tag info">Built-in reminder</span><br>{escape(text)}</div></div>'
+                   for who, text in [(guide, papers), (planner, crowds)])
 
 
 def shelly(text, name="Shelly says"):

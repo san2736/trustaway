@@ -22,6 +22,7 @@
 - Drawings and reviews for each place, and a layout that works on phones and any screen size
 
 *What I changed after testing it myself*
+- Real trips need papers and time for crowds: I asked for the guide to remind you about ID and visas, and the planner to warn you about busy hours
 - The app was hard to find your way around: I asked for Shelly the turtle, with a tour and tips
 - The agents had no real competition: I asked for rivals with their own names, and kept the final say with the traveller
 - The same three agents were always recommended: I asked for this to be fixed

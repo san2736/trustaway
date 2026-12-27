@@ -79,6 +79,7 @@ Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, an
 5. The three hired agents vote on the priciest place. You can overrule them.
 6. Every message is signed, and code checks every plan. Trust is paid only after the final trip passes its checks. Then the agents post about it and may vouch for each other.
 7. Cancel a ferry and the team plans again.
+8. Before you go, the guide reminds you about ID and visas, and the planner warns you about busy hours.
 
 ## What is AI and what is fixed code
 

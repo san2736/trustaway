@@ -263,6 +263,7 @@ def show_trip(trip):
     st.html(look.change_box(trip["changes"]) or "<span></span>")
     days_tab, team_tab, more_tab = st.tabs(["Day by day", "Your team", "Rate and change"])
     with days_tab:
+        st.html(look.travel_check(trip["team"], names, plan["days"]))
         st.html(look.totals(plan["cost"]))
         columns = st.columns(min(4, len(plan["days"])))
         for i, day in enumerate(plan["days"]):

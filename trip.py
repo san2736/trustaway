@@ -3,7 +3,7 @@ from copy import deepcopy
 from itertools import permutations
 from math import ceil
 
-from festara import DAYS, FERRY_LEAVES, ISLANDS, PLACES, STAYS, clock, ferry, is_open, rating
+from festara import CROWDED, DAYS, FERRY_LEAVES, ISLANDS, PLACES, STAYS, clock, ferry, is_open, rating
 
 GAP = 0.5            # it takes at least half an hour to get between places
 LATEST = {"Relaxed": 22}      # a relaxed day ends by 10 PM. Other days may run until midnight
@@ -232,6 +232,11 @@ def guide_fit(trip, picks):
     if trip["vibe"] == "Hidden gems":   # quiet trips also lose points for loud, busy places
         vibe -= 0.5 * len(set(thrills) & set(picks)) / len(thrills)
     return round(50 * liked + 30 * max(0, vibe) + 20 * reviews)
+
+
+def crowded_stops(days):
+    """Every stop that starts in its island's busy hours."""
+    return [(day, stop) for day in days for stop in day["stops"] if CROWDED[day["island"]][0] <= stop["start"] < CROWDED[day["island"]][1]]
 
 
 def stops_per_day(days):

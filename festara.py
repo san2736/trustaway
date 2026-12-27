@@ -106,6 +106,9 @@ STAYS = {
 }
 
 FERRY_LEAVES = 9
+
+# The busy hours on each island (made up, like everything in Festara)
+CROWDED = {"melodia": (17, 20), "saveura": (12, 14), "luminara": (18, 21), "velocita": (10, 12)}
 SLOW_BOAT = {"name": "slow boat", "hours": 4, "price": 100}
 _FAST = {
     ("luminara", "melodia"): (1, 300), ("melodia", "saveura"): (1, 250),
