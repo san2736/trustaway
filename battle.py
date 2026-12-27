@@ -30,6 +30,8 @@ CSS = """<style>
 .hp {height: 15px; border-radius: 99px; background: #E9DDD0; overflow: hidden; display: flex; margin-top: 7px;}
 .hp i {display: block; height: 100%; flex: none;}
 .versus {width: 70px; height: 70px; line-height: 70px; border-radius: 50%; background: #402A3C; color: #fff; text-align: center; font-weight: 800; font-size: 1.6rem;}
+.proposals {display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 860px; margin: 12px auto 0;}
+.proposal {background: #FFFDF8; border-radius: 14px; padding: 8px 13px;} .proposal .pitch {margin: 5px 0 0; font-size: .92rem;}
 .calls {position: relative; height: 50px; margin-top: 12px;}
 .call {position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; opacity: 0;}
 .call span {background: #402A3C; color: #fff; border-radius: 14px; padding: 9px 20px; font-size: 1.05rem; text-align: center;}
@@ -70,7 +72,7 @@ CSS = """<style>
 .stage {padding: 14px 8px 16px;} .fighters {grid-template-columns: 1fr 38px 1fr; gap: 5px;} .versus {width: 38px; height: 38px; line-height: 38px; font-size: .95rem;}
 .fcard {padding: 5px; border-radius: 14px;} .fcard > div {padding: 7px;} .fcard .top {font-size: .98rem;} .fcard .title {font-size: .72rem;}
 .fcard .art img {width: 92px !important; height: 92px !important;} .call span {font-size: .9rem; padding: 7px 12px;} .end {font-size: 1.1rem;}
-.trio {gap: 6px;} .trio .art img {width: 74px !important; height: 74px !important;} .say {font-size: .8rem; padding: 7px; min-height: 120px;} .ballot {width: auto; font-size: .9rem;}
+.proposals {gap: 6px;} .proposal {padding: 7px 8px; font-size: .84rem;} .proposal .pitch {font-size: .84rem;} .trio {gap: 6px;} .trio .art img {width: 74px !important; height: 74px !important;} .say {font-size: .8rem; padding: 7px; min-height: 120px;} .ballot {width: auto; font-size: .9rem;}
 }
 </style>"""
 
@@ -93,7 +95,7 @@ def power(parts):
     return f'<div class="hp">{pieces}</div>'
 
 
-def rival_battle(entries, names, still=False):
+def rival_battle(entries, names, still=False, under=None):
     """Three rounds: Trust, Fit and Learned. Each agent scores its real points, so the higher total always wins."""
     left, right = entries if entries[0]["id"] in ("isla", "atlas", "penny") else entries[::-1]      # same sides every time
     winner = entries[0]
@@ -106,7 +108,10 @@ def rival_battle(entries, names, still=False):
                     "" if me is winner else f"faint .6s {LENGTH - 1.2:.2f}s forwards", 0 if way == "right" else .4)
         if way == "right":
             out += '<div class="versus" style="animation: pop .4s .9s both">VS</div>'
-    out += '</div><div class="calls">'
+    out += "</div>"
+    if under:       # what each agent proposed, shown the whole time
+        out += f'<div class="proposals">{under[left["id"]]}{under[right["id"]]}</div>'
+    out += '<div class="calls">'
     for i, part in enumerate(["Trust", "Fit", "Learned"]):
         moves = [{"Trust": "Proven Record", "Fit": CARDS[e["id"]][2], "Learned": "Crowd Memory"}[part] for e in (left, right)]
         words = " vs ".join(dict.fromkeys(moves))

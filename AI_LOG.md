@@ -18,7 +18,7 @@ AI tool used: Claude.
 - Chose to focus on the social part: vouching, trust for each island, less trust for repeat jobs, and an experiment
 - Saw that the agents had no real competition: added rivals Blaze, Turbo and Lux, with the final say left to the traveller
 - Noticed the same three agents were always recommended, and asked for automatic card battles and less on each page
-- Got two judge-style reviews of the live app and asked for their fixes
+- Got three judge-style reviews of the live app and asked for their fixes. The last one said to show evidence, not claims
 - Asked for a phone version, drawings of places and place reviews
 
 **What AI got wrong, and what changed**
@@ -46,6 +46,9 @@ AI tool used: Claude.
 - Practice trips gave some agents a head start in learning: learning now starts equal
 - Gemini's lines were vague: it now gets the traveller's wishes, the facts and clear rules, plus a backup model
 - Day plans were too full on day 1 and empty on day 2: now Atlas plans at most 3 stops a day
+- The planners and budget agents only used AI to write lines: Gemini now makes a real choice between plans the code has checked
+- The battles showed scores but not the plans or the proof: both plans, the AI's reply and the signature are now visible
+- Gemini wrote an unkind phrase about money: such words are now rejected
 
 **An idea of mine that changed**
 - I asked if Mirage's penalty could go to Isla. We kept it on Mirage, because otherwise anyone could ruin a rival by pretending to be them.

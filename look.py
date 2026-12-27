@@ -52,7 +52,7 @@ CSS = f"""<style>
 .stop {{display: flex; gap: 12px; padding: 6px 0; border-top: 1px dashed #F0DDC8;}}
 .visit {{padding: 8px 0; border-top: 1px dashed #F0DDC8;}}
 .when {{color: {TEAL}; font-weight: 700; font-size: .9rem;}}
-.log {{display: grid; grid-template-columns: 72px 120px 1fr; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #F3E4D3;}}
+.log {{display: grid; grid-template-columns: 100px 120px 1fr; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #F3E4D3;}}
 .shelly {{display: flex; gap: 16px; align-items: center; background: #E2F3EA; border-radius: 18px; padding: 7px 18px 7px 10px;}}
 .shelly img, .side img {{flex: none;}}
 .shelly .name {{color: #0A5E5A; font-weight: 800;}}
@@ -254,7 +254,7 @@ def day_card(number, day, stay):
 
 def log_rows(entries, zone):
     names = {"good": "good", "bad": "bad-tag", "human": "human", "info": "info"}
-    return "".join(f'<div class="log"><span class="small">{e["time"].astimezone(zone):%H:%M:%S}</span><b>{escape(e["who"])}</b>'
+    return "".join(f'<div class="log"><span class="small">{e["time"].astimezone(zone).isoformat(sep=" ", timespec="milliseconds")[11:23]}</span><b>{escape(e["who"])}</b>'
                    f'<div><span class="tag {names[e["kind"]]}">{escape(e["action"])}</span><br>'
                    f'<span class="small">Why: {escape(e["reason"])}</span></div></div>' for e in entries)
 
@@ -272,19 +272,25 @@ def progress(now):
     return '<div class="path">' + "".join(f'<span class="{kind(i)}">{label}</span>' for i, (_, label) in enumerate(steps)) + "</div>"
 
 
-def plan_facts(skill, work, trip, other):
-    """The part of a rival's plan that matters most, in a few words or pictures."""
+def plan_facts(skill, work, trip, other, short=False):
+    """The part of a rival's plan that matters most. short is for the space under a battle card."""
     if skill == "guide":
         special = [p for p in work if p not in (other or [])][:4]       # what the rival did not pick
         title = "Only in this plan:" if other and special else "Top picks:"
-        shown = special or work[:4]
+        shown = (special or work[:4])[:3 if short else 4]
+        names = ", ".join(PLACES[p]["name"] for p in shown)
+        if short:
+            return f"<b>{title}</b> {names}<br><b>All {len(work)} places:</b> {sum(PLACES[p]['price'] for p in work):,} shells"
         pictures = "".join(place_picture(p, "width:100%;border-radius:8px;display:block") for p in shown)
-        return (f'<b>{title}</b><div class="four">{pictures}</div>{", ".join(PLACES[p]["name"] for p in shown)}'
-                f'<br>{len(work)} places to choose from in all')
+        return f'<b>{title}</b><div class="four">{pictures}</div>{names}<br>{len(work)} places to choose from in all'
     if skill == "planner":
+        if short:
+            return f"<b>{stops_per_day(work):.1f} stops a day.</b> Latest finish: {clock(max((s['end'] for d in work for s in d['stops']), default=9))}"
         rows = "".join(f'<div><b>{d["day"]}, {ISLANDS[d["island"]]["name"]}:</b> {len(d["stops"])} stops'
                        f'{", from " + clock(d["stops"][0]["start"]) + " to " + clock(d["stops"][-1]["end"]) if d["stops"] else ""}</div>' for d in work)
         return f"<b>{stops_per_day(work):.1f} stops a day</b>{rows}"
+    if short:
+        return f'<b>{work["cost"]["total"]:,} shells.</b> Bed comfort: {comfort(work):.1f} out of 3'
     beds = ", ".join(work["stays"].values())
     return (f'<b>{work["cost"]["total"]:,} shells</b>, {trip["budget"] - work["cost"]["total"]:,} left over<br>Beds: {beds}'
             f'<br>Comfort: {comfort(work):.1f} out of 3<br>Cut: {", ".join(work["dropped"]) or "nothing"}')

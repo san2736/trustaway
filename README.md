@@ -19,7 +19,11 @@ No API key is needed. The agents then use built-in choices and lines.
 
 ## Run the attacks
 
-In the app, open **Attacks** and press a button. Or use the terminal:
+In the app, open **Attacks** and press a button. These attacks are scripted, but they go through the same checks as every other message.
+
+To attack it yourself, open **Try to fake it yourself** on the same page. Change a message Isla really signed, or send it twice, and see what the network does.
+
+Or use the terminal:
 
 ```bash
 python attacks.py impersonation
@@ -57,6 +61,7 @@ Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, an
 | `experiment.py` | The simulation behind the Proof page. It writes `results.json` |
 | `attacks.py` | The agents' profiles and the three attacks |
 | `ai.py` | Optional Gemini calls, with a safe fallback |
+| `evidence.py` | The evidence under each battle, and the box where you try to fake a message |
 | `battle.py` | Draws the card battles |
 | `look.py` | Colours, avatars and the map |
 | `shelly.py` | Shelly the turtle's tour and tips |
@@ -72,40 +77,12 @@ Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, an
 6. Every message is signed, and code checks every plan. Trust is paid only after the final trip passes its checks. Then the agents post about it and may vouch for each other.
 7. Cancel a ferry and the team plans again.
 
-## How a winner is chosen
-
-Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, and 20 for what the network has learned from past jobs. The agents hire each other by default. Turn on **I want the final say** to confirm each choice yourself.
-
-## The files
-
-| File | What it does |
-|---|---|
-| `festara.py` | The made-up islands, places, reviews, stays and ferries |
-| `drawings.py` | One small drawing for each place |
-| `network.py` | Profiles, signatures, discovery, trust, reviews, vouches, the feed, stamps, Stop buttons |
-| `trip.py` | How each agent plans, how plans are checked, and how well they fit you |
-| `contest.py` | Rival agents compete, the winner is hired, and teammates become friends |
-| `learn.py` | The multi-armed bandit that learns who to hire |
-| `experiment.py` | The simulation behind the Proof page. It writes `results.json` |
-| `attacks.py` | The agents' profiles and the three attacks |
-| `ai.py` | Optional Gemini calls, with a safe fallback |
-| `battle.py` | Draws the card battles |
-| `look.py` | Colours, avatars and the map |
-| `shelly.py` | Shelly the turtle's tour and tips |
-| `app.py` | The Streamlit pages |
-
-## How a trip works
-
-1. Two rival guides, such as **Isla** and **Blaze**, each make a plan. The network recommends one, and you decide.
-2. Isla and Penny face off over the priciest place, and you pick the winner.
-3. **Atlas** and **Turbo** compete to plan the route. **Penny** and **Lux** compete to fit the budget.
-4. Every message is signed. Code checks every result before it earns trust.
-5. The agents post about the trip, and may vouch for each other.
-6. Cancel a ferry and the team plans again.
-
 ## What is AI and what is fixed code
 
-Gemini chooses places for the guides and writes what the agents say. Fixed code finds agents, plans routes, adds up costs, counts votes, checks every plan and sets trust. The AI may not write figures: a line with a number in it is thrown away, so every number comes from the code.
+- **Gemini** picks the guides' places, chooses between routes and budgets that the code has already checked, and writes what the agents say.
+- **Fixed code** finds agents, works out the options, adds up costs, counts votes, checks every plan and sets trust.
+- The AI may not write figures. A line with a number in it is thrown away, and so is a line with unkind words.
+- **See the evidence**, under each battle, shows what Gemini was asked, what it replied, how long it took, how the score was added up, and the signed message.
 
 ## What we left out
 

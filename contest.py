@@ -4,8 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 import ai
 from festara import ISLANDS, PLACES, STAYS, rating
 from network import VOUCH_NEEDS
-from trip import (add_up, budget_fit, build_route, check_budget, check_no_empty_day, check_picks, check_route, comfort, fit_budget, guide_fit,
-                  pick_places, planner_fit, stops_per_day)
+from trip import (add_up, budget_fit, budget_options, build_route, check_budget, check_no_empty_day, check_picks, check_route, fit_budget, fit_reason, guide_fit,
+                  pick_places, planner_fit, route_options, stops_per_day)
 
 PERSONAS = {
     "isla": "Isla, a warm, nostalgic and slightly dramatic local guide who loves hidden gems and evenings",
@@ -37,8 +37,9 @@ def contest(net, agents, trip, skill, permission, finder, do_work, check, fit):
     for id in found:
         if len(entries) == 2:
             break
-        work, line = early.get(id) or do_work(id)
-        accepted, _ = net.receive(agents[id].deliver(agents[id].write(line, work)))
+        work, line, record = early.get(id) or do_work(id)
+        letter = agents[id].write(line, work)
+        accepted, _ = net.receive(agents[id].deliver(letter))
         if not accepted:
             continue
         problems = check(work)
@@ -49,7 +50,7 @@ def contest(net, agents, trip, skill, permission, finder, do_work, check, fit):
             continue
         vouched = [net.name(v) for v in net.vouchers(id)]
         post["replies"].append((id, line + (f" {' and '.join(vouched)} vouched for me." if vouched else "")))
-        entries.append({"id": id, "work": work, "line": line, "fit": fit(work),
+        entries.append({"id": id, "work": work, "line": line, "fit": fit(work), "ai": record, "letter": letter,
                         "trust": net.match_score(id, trip["islands"])})
     if not entries:
         raise RuntimeError(f"No {JOB_TITLES[skill]} is available. They may be stopped or suspended.")
@@ -72,11 +73,11 @@ def why_winner(net, trip, c):
     name, rival = net.name(best["id"]), net.name(other["id"])
     lead = {k: best["parts"][k] - other["parts"][k] for k in best["parts"]}
     top = max(lead, key=lead.get)
-    asked = trip[{"guide": "vibe", "planner": "pace", "budget": "money"}[c["skill"]]]
     if lead[top] < 0.5:
         return f"It was almost a tie. {name} won by a whisker."
     return {"Trust": f"{name} has more trust on your islands than {rival}.",
-            "Fit": f'You asked for "{asked}", and {name}\'s plan fits that better.' if asked else f"{name}'s plan fits your interests and budget better.",
+            "Fit": f"{name} won {lead['Fit']:.0f} more points for fit. {name}: {fit_reason(trip, c['skill'], best['work'])}. "
+                   f"{rival}: {fit_reason(trip, c['skill'], other['work'])}.",
             "Learned": f"{name}'s earlier jobs in this visit went better, and the network remembers."}[top]
 
 
@@ -102,9 +103,14 @@ def choose(net, trip, id, by_you=True):
 
 
 # ---------- the three jobs ----------
-def speak(trip, id, job, facts, backup):
-    """The code states the facts. The AI only adds personality."""
-    return facts + " " + (ai.catchphrase(PERSONAS[id], about_traveller(trip), job, facts, backup) if trip["use_ai"] else backup)
+def pick_option(trip, id, job, options, describe, backup):
+    """Gemini chooses between checked plans. Without Gemini, the agent takes its usual plan. Returns (plan, line, evidence)."""
+    record = {"options": [describe(o) for o in options], "choice": 0}
+    said = None
+    if trip["use_ai"]:
+        record["choice"], said = ai.decide(PERSONAS[id], about_traveller(trip), job, record["options"], record)
+    plan = options[record["choice"]]
+    return plan, f"{describe(plan)} {said or backup}", record
 
 
 def about_traveller(trip):
@@ -121,16 +127,17 @@ def pick_with_ai(trip, id):
     names = [PLACES[p]["name"] for p in backup[:2]]
     line = {"isla": f"Oh, you'll never forget {names[0]}. Trust me on this one.",
             "blaze": f"Forget naps! {names[0]} and {names[1]}. Let's GO!"}[id]
+    record = {}
     if not trip["use_ai"]:
-        return backup, line
+        return backup, line, record
     allowed = {p["id"]: [p["name"], p["island"], p["interest"], p["price"], rating(p["id"])] for p in PLACES.values()
                if p["island"] in trip["islands"] and p["closed_day"] != "all"}
     answer = ai.ask(f"You are {PERSONAS[id]}. A rival guide wants this job too. Choose {len(backup)} different places, spread over "
                     f"every island, that fit this traveller and your own taste. {about_traveller(trip)} Places (name, island, type, price, stars): "
-                    f'{allowed}. Reply as JSON: {{"picks": ["id", ...], "line": "your pitch to the traveller, under 25 words: name one place you picked and say why it suits them"}}')
+                    f'{allowed}. Reply as JSON: {{"picks": ["id", ...], "line": "your pitch to the traveller, under 25 words: name one place you picked and say why it suits them"}}', record)
     chosen = answer.get("picks") if answer else None
     if not isinstance(chosen, list):
-        return backup, line
+        return backup, line, record
     real = list(dict.fromkeys(p for p in chosen if isinstance(p, str) and p in allowed))
     picks = []
     for island in trip["islands"]:      # the right number on every island, filling any gaps from the guide's own list
@@ -140,37 +147,40 @@ def pick_with_ai(trip, id):
     named = [p["id"] for p in PLACES.values() if said and p["name"].lower() in said.lower()]
     if len(real) == len(chosen) and said and all(p in picks for p in named):       # it may only mention places it picked
         line = said
-    return picks, line
+    record["note"] = f"Gemini named {len(chosen)} places. The code used {len(set(real) & set(picks))} of them and filled {len(picks) - len(set(real) & set(picks))} gaps."
+    return picks, line, record
 
 
 def guide_step(net, agents, trip):
     def work(id):
-        return (BAD_GUIDES[id](trip), LINES[id]) if id in BAD_GUIDES else pick_with_ai(trip, id)
+        return (BAD_GUIDES[id](trip), LINES[id], {}) if id in BAD_GUIDES else pick_with_ai(trip, id)
     contest(net, agents, trip, "guide", "choose places", "network", work,
             lambda picks: check_picks(trip, picks), lambda picks: guide_fit(trip, picks))
 
 
+def describe_route(days):
+    order = " then ".join(dict.fromkeys(ISLANDS[d["island"]]["name"] for d in days))
+    return f"{order}, with {', '.join(str(len(d['stops'])) for d in days)} stops each day." if len(days) > 1 else f"{order}, with {len(days[0]['stops'])} stops."
+
+
 def route_step(net, agents, trip):
     def work(id):
-        days = build_route(trip, trip["picks"], id)
-        order = " then ".join(dict.fromkeys(ISLANDS[d["island"]]["name"] for d in days))
-        facts = f"{order}, with about {stops_per_day(days):.1f} stops a day."
         backup = {"atlas": "Nobody runs for a ferry on my watch.", "turbo": "Sleep is for the flight home!"}[id]
-        return days, speak(trip, id, "planning the days of a trip", facts, backup)
+        return pick_option(trip, id, "choose the route", route_options(trip, trip["picks"], id), describe_route, backup)
     contest(net, agents, trip, "planner", "plan routes", trip["team"]["guide"], work,
             lambda days: check_route(trip, days) + check_no_empty_day(trip, days), lambda days: planner_fit(trip, days))
 
 
 def budget_step(net, agents, trip):
-    def work(id):
-        plan = fit_budget(trip, trip["route"], id)
+    def describe(plan):
         facts = f"It costs {plan['cost']['total']:,} shells. {trip['budget'] - plan['cost']['total']:,} of your {trip['budget']:,} are left."
         if plan["dropped"]:
             facts += f" I cut {', '.join(plan['dropped'])}."
-        if plan["upgrades"]:
-            facts += f" You also get {', '.join(plan['upgrades'])}."
+        return facts + f" Beds: {', '.join(plan['stays'].values())}."
+
+    def work(id):
         backup = {"penny": "You're welcome.", "lux": "Darling, you deserve the view."}[id]
-        return plan, speak(trip, id, "working out the budget of a trip", facts, backup)
+        return pick_option(trip, id, "choose the budget", budget_options(trip, trip["route"], id), describe, backup)
     contest(net, agents, trip, "budget", "spend budget", trip["team"]["planner"], work,
             lambda plan: check_budget(trip, plan), lambda plan: budget_fit(trip, plan))
 
@@ -198,12 +208,13 @@ def write_vote(trip):
         votes.append(("penny", share <= 10, f"{price:,} shells is {share}% of the budget! No way." if share > 10 else f"Only {share}% of the budget. Fine, I'll allow it."))
     else:
         votes.append(("lux", not better_bed, "I would rather spend that on a better view from bed." if better_bed else "The beds are perfect already. Enjoy it, darling."))
+    record = {}
     if trip["use_ai"]:
         answer = ai.ask(f"{about_traveller(trip)} Three travel agents argue about keeping {name} on {ISLANDS[PLACES[id]['island']]['name']}, the priciest place in the plan. " +
                         " ".join(f"{who} is {PERSONAS[who]}, votes to {'keep' if yes else 'cut'} it, and means: {line}" for who, yes, line in votes) +
-                        f" Write one funny line under 18 words for each. Each line must clearly match that agent's vote and reason, and may answer the one before. Reply as JSON with these keys: {[v[0] for v in votes]}")
+                        f" Write one funny line under 18 words for each. Each line must clearly match that agent's vote and reason, and may answer the one before. Reply as JSON with these keys: {[v[0] for v in votes]}", record)
         votes = [(who, yes, (ai.safe(answer.get(who)) if answer else None) or line) for who, yes, line in votes]
-    return {"place": id, "votes": votes, "keep": sum(v[1] for v in votes) >= 2, "overruled": False}
+    return {"place": id, "votes": votes, "keep": sum(v[1] for v in votes) >= 2, "overruled": False, "ai": record}
 
 
 def team_talk(net, trip):

@@ -65,6 +65,10 @@ class Network:
             return "The network"
         return self.profiles[id]["name"] if id in self.profiles else id
 
+    def public_key(self, id):
+        """The key anyone may see. It checks signatures but cannot make them."""
+        return self.profiles[id]["public_key"].public_bytes_raw().hex()
+
     def note(self, who, action, reason, kind="info"):
         """Every action goes in the log with a reason. kind: info, good, bad or human."""
         self.log.append({"time": datetime.now(timezone.utc), "who": self.name(who), "action": action, "reason": reason, "kind": kind})
@@ -176,8 +180,11 @@ class Network:
         """Trust is earned island by island. Cheating halves it everywhere and suspends the agent until a person reviews it."""
         p = self.profiles[id]
         p["local"] = {island: score / 2 for island, score in p["local"].items()}
-        self.change_trust(id, 0, reason + ". Trust cut in half on every island")
-        self.log[-1]["kind"] = "bad"
+        if p["local"]:
+            self.change_trust(id, 0, reason + ". Trust cut in half on every island")
+            self.log[-1]["kind"] = "bad"
+        else:                                               # a visitor account has no trust to cut
+            self.note(id, "Caught", reason, "bad")
         if p["skill"] != "traveller":
             self.post("network", f"{p['name']} was caught. {reason}. Trust is now {p['trust']:g}.", "warning")
         for voucher in self.vouchers(id):

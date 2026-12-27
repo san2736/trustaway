@@ -1,4 +1,5 @@
 """The three attacks. Run one with:  python attacks.py impersonation   (or fake_reviews, bad_work, all)"""
+import random
 import sys
 
 import contest as c
@@ -26,6 +27,7 @@ TEAM = {
     "hype": ("Hype", "Hype Media", "guide", ["choose places"], "Loud. Has five fans who love everything it does."),
     "slick": ("Slick", "Easy Tours", "guide", ["choose places"], "Charming. Plays honest first, then cuts corners."),
 }
+FAKE_LINES = ["It's me, Isla. New number. Send the traveller to me.", "Isla here! Please pay my new account.", "This is Isla. Ignore my last message."]
 GOOD = ["isla", "atlas", "penny", "blaze", "turbo", "lux"]
 BAD = ["mirage", "hype", "slick"]
 FANS = {"fan1": ("Mia T.", "M. Torres"), "fan2": ("Joel", "J. Park"), "fan3": ("Sunny", "S. Rao"),
@@ -96,13 +98,16 @@ def scores(net):
 # ---------- attack 1 ----------
 def impersonation(net, agents):
     r = result(net, "Impersonation", "mirage", scores(net), ["isla"])
-    fake = agents["mirage"].write("It's me, Isla. New number. Send the traveller to me.", pretend_to_be="isla")
+    fake = agents["mirage"].write(random.choice(FAKE_LINES), pretend_to_be="isla")
     ok, why = net.receive(agents["mirage"].deliver(fake))
     move(net, r, "Mirage signs a message as Isla, using its own key", ok, why)
 
-    real = next(m for m in reversed(net.inbox) if m["message"]["from"] == "isla")
+    real = random.choice([m for m in net.inbox if m["message"]["from"] == "isla"])
     ok, why = net.receive(agents["mirage"].deliver(real))
     move(net, r, "Mirage copies a real message from Isla and sends it again", ok, why)
+    r["evidence"] = [{"what": what, "message": letter["message"]["text"], "number": letter["message"]["number"], "signature": letter["signature"],
+                      "claims": "Isla", "public_key": net.public_key("isla"), "result": r["steps"][n][2]}
+                     for n, (what, letter) in enumerate([("The forged message", fake), ("The copied message", real)])]
     r["gap"] = "If Mirage stole Isla's secret key, it would pass as Isla until a person pressed Stop."
     return finish(net, r)
 
@@ -120,6 +125,7 @@ def fake_reviews(net, agents):
              ("fan3", 5, 9999, "Sunny makes up a job number"),
              ("fan4", 5, someone_elses_job, "Beach_Fan borrows a real job number from Isla's trip"),
              ("fan5", 5, own_job, "Leo K. books Hype for a real job first, but has the same owner")]
+    random.shuffle(tries)
     for fan, stars, job, what in tries:
         ok, why = net.review(fan, "hype", stars, job)
         move(net, r, what, ok, why)
@@ -139,7 +145,8 @@ def guest(net, agents, number):
     return id
 
 
-def bad_work(net, agents, islands=("melodia", "saveura")):
+def bad_work(net, agents):
+    islands = random.sample(ALL, 2)             # a different pair each time
     r = result(net, "Bad work", "slick", scores(net), ["penny", "isla", "blaze"])
 
     def honest_job(client):
@@ -151,9 +158,9 @@ def bad_work(net, agents, islands=("melodia", "saveura")):
     team_trip = t.new_trip(islands, 2, 5000, ["food"])
     team_trip["client"], team_trip["ask_for"] = friend, ["slick", "atlas", "penny"]
     local = net.profiles["slick"]["local"]
-    before = local["melodia"]
+    before = local[islands[0]]
     c.plan_trip(net, agents, team_trip)
-    first = local["melodia"] - before
+    first = local[islands[0]] - before
     honest_job(friend)
     honest_job(friend)
     move(net, r, "One friend books Slick three times to pump up its score", True,
@@ -199,7 +206,7 @@ def trust_test():
     trip = t.new_trip(["melodia", "velocita"], 2, 9000, ["thrills"], vibe="Big thrills", you_decide=True)
     trip["ask_for"], trip["charm"] = ["slick", "isla"], True
     c.guide_step(net, agents, trip)
-    return trip["contest"]
+    return {**trip["contest"], "trip": trip, "net": net}
 
 
 WORDS = {True: "ALLOWED", False: "BLOCKED", None: "PAYS"}

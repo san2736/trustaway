@@ -104,7 +104,7 @@ def test_bad_work(world):
     r = attacks.bad_work(net, agents)
     assert [s for s in r["steps"] if s[1] is False and "shut for repairs" in s[2]]
     assert r["after"]["slick"] < r["before"]["slick"] < r["peak"]
-    assert r["after"]["isla"] > r["before"]["isla"]       # Isla redid the job
+    assert any(r["after"][id] > r["before"][id] for id in ("isla", "blaze"))       # an honest guide redid the job
 
 
 def test_real_review_counts_once(world):
@@ -134,9 +134,9 @@ def test_stamps_cannot_be_copied(world):
 
 
 def test_ai_cannot_add_a_fake_place(monkeypatch):
-    monkeypatch.setattr(ai, "ask", lambda prompt: {"picks": ["m9", "atlantis", "m8"], "line": "See Atlantis!"})
+    monkeypatch.setattr(ai, "ask", lambda prompt, record=None: {"picks": ["m9", "atlantis", "m8"], "line": "See Atlantis!"})
     trip = t.new_trip(["melodia"], 1, 9000, ["music"], use_ai=True)
-    picks, line = c.pick_with_ai(trip, "isla")
+    picks, line, _ = c.pick_with_ai(trip, "isla")
     assert picks[0] == "m8" and t.check_picks(trip, picks) == [] and len(picks) == 4
     assert "Atlantis" not in line
 
@@ -231,7 +231,7 @@ def test_agents_do_not_thank_themselves(monkeypatch, world):
     net, agents = world
     trip = t.new_trip(["melodia"], 1, 3000, ["music"], use_ai=True)
     trip["team"] = {"guide": "blaze", "planner": "turbo", "budget": "lux"}
-    monkeypatch.setattr(ai, "ask", lambda prompt: {"lux": "Thank you, Blaze and Lux!", "turbo": "Zoom! Thanks, Blaze and Lux!"})
+    monkeypatch.setattr(ai, "ask", lambda prompt, record=None: {"lux": "Thank you, Blaze and Lux!", "turbo": "Zoom! Thanks, Blaze and Lux!"})
     posts = c.write_posts(net, trip)
     assert "Turbo" in posts["lux"] and posts["turbo"].startswith("Zoom")
 
@@ -264,7 +264,7 @@ def test_ai_lines_with_figures_are_rejected():
 
 def test_every_number_is_written_by_code(monkeypatch, world):
     net, agents = world
-    monkeypatch.setattr(ai, "ask", lambda prompt: {"line": "8,650 shells remaining!", "picks": []})
+    monkeypatch.setattr(ai, "ask", lambda prompt, record=None: {"line": "8,650 shells remaining!", "picks": []})
     trip = t.new_trip(["melodia", "saveura"], 3, 9000, ["music"], use_ai=True)
     for step, job in [(c.guide_step, "guide"), (c.route_step, "planner"), (c.budget_step, "budget")]:
         step(net, agents, trip)
@@ -304,12 +304,12 @@ def test_random_ai_answers_never_break_a_trip_or_punish_honest_agents(monkeypatc
     dice = random.Random(1)
     junk = ["atlantis", "m9", 7, None, ["m1"]]
 
-    def random_answer(prompt):
+    def random_answer(prompt, record=None):
         if dice.random() < 0.15:
             return None
         picks = dice.sample([*PLACES, *junk], dice.randrange(0, 20))
         return {"picks": picks if dice.random() < 0.9 else "m1", "line": dice.choice(["Hello!", "9,999 shells left!", 5, None, "See the Lava Slide!"]),
-                **{id: dice.choice(["Wonderful!", "Just nine shells!", 3]) for id in ("isla", "blaze", "atlas", "turbo", "penny", "lux")}}
+                "choice": dice.choice([1, 2, 3, 9, 0, "2", None]), **{id: dice.choice(["Wonderful!", "Just nine shells!", 3]) for id in ("isla", "blaze", "atlas", "turbo", "penny", "lux")}}
 
     monkeypatch.setattr(ai, "ask", random_answer)
     for _ in range(300):
@@ -348,3 +348,34 @@ def test_second_model_steps_in_when_the_first_fails(monkeypatch):
     monkeypatch.setattr(ai, "setting", lambda name: "test-key" if name == "GEMINI_API_KEY" else None)
     monkeypatch.setattr(ai.requests, "post", lambda url, **rest: tried.append(url) or Reply(url))
     assert ai.ask("hello") == {"line": "Hi"} and len(tried) == 2 and "gemini-3.5-flash" in ai.STATUS["last"]
+
+
+def test_ai_really_chooses_between_valid_plans(monkeypatch, world):
+    net, agents = world
+    seen = {}
+    for choice in (1, 2):
+        monkeypatch.setattr(ai, "ask", lambda prompt, record=None: {"choice": choice, "line": "This one!"})
+        trip = t.new_trip(["melodia", "saveura", "luminara"], 4, 12000, ["music"], use_ai=True)
+        trip["picks"], trip["team"] = t.pick_places(trip), {"guide": "isla"}
+        c.route_step(net, agents, trip)
+        entries = {e["id"]: e for e in trip["contest"]["entries"]}
+        assert len(entries["atlas"]["ai"]["options"]) >= 2 and "This one!" in entries["atlas"]["line"]
+        seen[choice] = entries["atlas"]["work"]
+    assert seen[1] != seen[2]
+
+
+def test_unkind_lines_are_rejected():
+    for bad in ["That is financial suicide, not a vacation!", "This will kill the budget", "A crazy plan"]:
+        assert ai.safe(bad) is None
+    assert ai.safe("The ferry waits for nobody, so let us be early.")
+
+
+def test_judge_can_send_a_real_message_but_not_a_changed_or_copied_one(world):
+    net, agents = world
+    attacks.add(net, agents, "tester", "Judge", "The judge", "traveller", islands=())
+    send = lambda letter: net.receive(agents["tester"].deliver(letter))
+    letter = agents["isla"].write("Meet at Tidal Stage.")
+    assert send({**letter, "message": {**letter["message"], "text": "Meet at Tidal Stage!"}})[0] is False
+    assert send({**letter, "signature": "not even hex"})[0] is False
+    assert send(letter)[0] is True and send(letter)[0] is False
+    assert net.profiles["isla"]["trust"] == 50

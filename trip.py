@@ -47,21 +47,23 @@ def check_picks(trip, picks):
 
 
 # ---------- step 2: the planner builds the days ----------
-def best_order(trip):
-    """Try every island order and keep the one with the least time at sea."""
+def best_orders(trip):
+    """Try every island order. The one with the least time at sea comes first."""
     def sea_time(order):
         boats = [ferry(a, b, trip["cancelled"]) for a, b in zip(order, order[1:])]
         return sum(b["hours"] for b in boats), sum(b["price"] for b in boats)
-    return min(permutations(trip["islands"]), key=sea_time)
+    return sorted(permutations(trip["islands"]), key=sea_time)
 
 
-def build_route(trip, picks, style="atlas"):
+def build_route(trip, picks, style="atlas", fewer=0, order=0):
     """Atlas plans 3 stops a day with an hour between them. Turbo plans up to 5 with half an hour."""
     gap, most = (GAP, 5) if style == "turbo" else (1, 3)
+    most = max(1, most - fewer)
+    orders = best_orders(trip)
     latest = LATEST.get(trip["pace"], 24)
     nights = nights_per_island(trip)
     left, days, previous = list(picks), [], None
-    for island in best_order(trip):
+    for island in orders[min(order, len(orders) - 1)]:
         for n in range(nights[island]):
             day = {"day": DAYS[(DAYS.index(trip["start"]) + len(days)) % 7], "island": island,
                    "boat": None, "stops": []}
@@ -158,13 +160,13 @@ def smallest_budget(trip):
     return int(add_up(empty_days, cheapest)["total"] / (1 - SPARE)) + 1
 
 
-def fit_budget(trip, days, style="penny"):
+def fit_budget(trip, days, style="penny", upgrade=True, simple_start=False, last_first=False):
     """Penny starts with the cheapest beds and keeps 10% spare. Lux starts nicer and keeps only 3%."""
     limit = trip["budget"] * (1 - (0.03 if style == "lux" else SPARE))
     days = [{**d, "stops": list(d["stops"])} for d in days]
     beds = {i: sorted(STAYS[i], key=STAYS[i].get) for i in trip["islands"]}      # cheapest first
     stays = {i: beds[i][0] for i in beds}
-    if style == "lux":
+    if style == "lux" and not simple_start:
         nicer = {i: beds[i][1] for i in beds}
         if add_up([{**d, "stops": []} for d in days], nicer)["total"] <= 0.7 * limit:
             stays = nicer
@@ -177,7 +179,7 @@ def fit_budget(trip, days, style="penny"):
         day["stops"].remove(stop)
         dropped.append(PLACES[stop["place"]]["name"])
     upgrades = []
-    for island in stays:
+    for island in (reversed(list(stays)) if last_first else list(stays)) if upgrade else []:
         for stay in reversed(beds[island]):
             better = STAYS[island][stay] > STAYS[island][stays[island]]
             if better and (style == "lux" or not upgrades) and add_up(days, {**stays, island: stay})["total"] <= limit:
@@ -193,6 +195,24 @@ def check_budget(trip, plan):
     if plan["cost"]["total"] > trip["budget"]:
         problems.append("it goes over your budget")
     return problems
+
+
+# ---------- the choices: up to three different plans that all pass the checks ----------
+def route_options(trip, picks, style):
+    """The usual plan, one with a stop fewer each day, and one with another island order."""
+    plans = [build_route(trip, picks, style), build_route(trip, picks, style, fewer=1), build_route(trip, picks, style, order=1)]
+    return different([p for p in plans if not check_route(trip, p) + check_no_empty_day(trip, p)]) or plans[:1]
+
+
+def budget_options(trip, days, style):
+    """The usual plan, one that spends less on beds, and one that upgrades another island first."""
+    second = fit_budget(trip, days, style, simple_start=True) if style == "lux" else fit_budget(trip, days, style, upgrade=False)
+    plans = [fit_budget(trip, days, style), second, fit_budget(trip, days, style, last_first=True)]
+    return different([p for p in plans if not check_budget(trip, p)]) or plans[:1]
+
+
+def different(plans):
+    return [p for i, p in enumerate(plans) if p not in plans[:i]]
 
 
 # ---------- how well does a plan fit this traveller? (0 to 100) ----------
@@ -246,3 +266,21 @@ def new_trip(islands, days, budget, interests, start="Fri", use_ai=False, vibe=N
             "contest": None,        # the contest being decided now
             "vote": None,           # the team vote on the priciest place
             "history": [], "chat": []}
+
+
+def fit_reason(trip, skill, work):
+    """The facts behind a Fit score, in plain words."""
+    if skill == "guide":
+        here = [p for p in PLACES.values() if p["island"] in trip["islands"] and p["closed_day"] != "all"]
+        liked = sum(PLACES[p]["interest"] in trip["interests"] for p in work)
+        parts = [f"{liked} of {len(work)} places match your interests"] if trip["interests"] else []
+        kind = {"Big thrills": ("thrill places", lambda p: p["interest"] == "thrills"), "Hidden gems": ("hidden gems", lambda p: p["gem"])}.get(trip["vibe"])
+        if kind:
+            special = [p["id"] for p in here if kind[1](p)]
+            parts.append(f"{len(set(special) & set(work))} of {len(special)} {kind[0]}")
+        return ", ".join(parts + [f"reviews average {sum(rating(p) for p in work) / len(work):.1f} stars"])
+    if skill == "planner":
+        wanted = {"Packed": "about 4", "Relaxed": "about 2.5"}.get(trip["pace"], "about 3.3, as you had no preference")
+        return f"{stops_per_day(work):.1f} stops a day, and the aim was {wanted}"
+    left = 100 * (1 - work["cost"]["total"] / trip["budget"])
+    return f"{left:.0f}% of the budget is left, and the beds score {comfort(work):.1f} out of 3 for comfort"

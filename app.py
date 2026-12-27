@@ -10,6 +10,7 @@ import ai
 import attacks
 import battle
 import contest
+import evidence
 import look
 import shelly
 import trip as t
@@ -20,7 +21,7 @@ st.set_page_config(page_title="Trustaway", page_icon="🐢", layout="wide", init
 st.html(look.CSS)
 st.html(battle.CSS)
 S = st.session_state
-VERSION = 11         # raise this when the app starts storing something new
+VERSION = 12         # raise this when the app starts storing something new
 AFTER = {"guide": "route", "route": "budget", "budget": "clash"}        # which step follows each battle
 STAGE_OF = {"guide": "guide", "planner": "route", "budget": "budget"}
 
@@ -192,6 +193,10 @@ def hire(trip, id, by_you):
     st.rerun()
 
 
+def proposals(c, trip):
+    return {e["id"]: evidence.mini_plan(e, c["skill"], trip, rival_work(c, e)) for e in c["entries"]}
+
+
 def show_battle(trip):
     """The fight plays first. Then you keep the winner or choose the other agent."""
     c = trip["contest"]
@@ -199,7 +204,7 @@ def show_battle(trip):
     st.write(f"**Who gets the {contest.JOB_TITLES[c['skill']]} job?** {text}")
     if fighting:
         st.html(look.shortlist(c["screening"], net.name))
-        st.html(battle.rival_battle(c["entries"], names))
+        st.html(battle.rival_battle(c["entries"], names, under=proposals(c, trip)))
         if st.button("Skip the fight"):
             S.stage = "pick"
             st.rerun()
@@ -211,8 +216,10 @@ def show_battle(trip):
             hire(trip, best["id"], True)
         if st.button(f"I prefer {names[other['id']]}"):
             hire(trip, other["id"], True)
-    st.html(battle.rival_battle(c["entries"], names, still=True))
+    st.html(battle.rival_battle(c["entries"], names, still=True, under=proposals(c, trip)))
     st.html(look.shortlist(c["screening"], net.name))
+    with st.expander("See the evidence"):
+        evidence.show_contest(c, trip, net)
     with st.expander("Compare the two plans"):
         show_plans(c, trip, "Winner")
 
@@ -264,8 +271,9 @@ def show_trip(trip):
             talk.html(look.bubble(c, net.name(c["who"])))
         sea.html(look.island_map(trip["route"], trip["cancelled"]))
         for c in trip["history"]:
-            with sea.expander(f"{' vs '.join(names[e['id']] for e in c['entries'])}: both plans"):
+            with sea.expander(f"{' vs '.join(names[e['id']] for e in c['entries'])}: plans and evidence"):
                 show_plans(c, trip, "Hired")
+                evidence.show_contest(c, trip, net)
     with more_tab:
         rate, write, change = st.columns(3, gap="medium")
         with rate:
@@ -387,39 +395,53 @@ elif page == shelly.ATTACKS:
         "fake_reviews": ("hype", "Fake reviews", "Hype's five fans post glowing reviews."),
         "bad_work": ("slick", "Bad work", "Slick earns trust honestly, then hides a closed place in a plan."),
     }
-    for col, (key, (bad, title, text)) in zip(st.columns(3), INTRO.items() if S.demo is None else []):
-        with col:
-            if not S.result:        # after the first attack, only the buttons stay, so the fight is easy to see
-                st.html(f'<div class="card" style="text-align:center;min-height:200px">{look.avatar(bad, 72)}'
-                        f'<br><b style="font-size:1.15rem">{title}</b><br>{text}</div>')
-            off = "active" != net.profiles[bad]["status"] or "active" != net.profiles["isla"]["status"]
-            if st.button(f"{'Reset and launch' if off else 'Launch'} {title.lower()}", key=f"go-{key}", type="primary", width="stretch",
-                         help=f"{net.name(bad)} or Isla cannot act now. This starts a fresh demo and clears your trip." if off else None):
-                if off:         # the attacker is suspended, so start again with a fresh network
-                    reset()
-                launch(key)
-                st.rerun()
-    if S.demo is None and st.button("Launch trust test: a better plan from a less trusted agent", width="stretch"):
-        launch("trust_test")
-        st.rerun()
-    r = S.result
-    if r and "contest" in r:
-        best, other = r["contest"]["entries"]
-        st.write(f"**Slick was caught last week, then let back in.** This time its plan is honest and fits better. Does it win? (A separate test network.)")
-        st.html(f'<div data-run="{S.run}">' + battle.rival_battle(r["contest"]["entries"], names) + "</div>")
-        gain, cost = other["parts"]["Fit"] - best["parts"]["Fit"], best["parts"]["Trust"] - other["parts"]["Trust"]
-        st.write(f"**Trust decided this.** {names[other['id']]}'s better plan won it {gain:.0f} extra points, but low trust cost it {cost:.0f}. "
-                 f"Its bad record also earns nothing in the Learned round. {names[best['id']]} gets the job.")
-    elif r:
-        st.html(look.attack_fight(r, net.name(r["bad"]), S.run, battle.attack_ring(r["bad"], net.name(r["bad"]), r["title"])))
-        note = {"Impersonation": "Isla loses nothing. If victims were punished, anyone could ruin a rival by pretending to be them.",
-                "Fake reviews": f"An ordinary review site would now show Hype at {r.get('stars', 0):.1f} out of 5 stars.",
-                "Bad work": f"Slick had climbed to {r.get('peak', 0):g}. One bad job cut that in half. Penny: {r['before'].get('penny', 0):g} → {r['after'].get('penny', 0):g}."}[r["title"]]
-        st.write(f"**Isla's trust:** {r['before']['isla']:g} → {r['after']['isla']:g}. {note}")
-        st.write(f"**What could still get through:** {r['gap']}")
-        if st.button("Replay the fight"):
-            S.run += 1
+    if S.demo is None:
+        scripted, own = st.tabs(["Scripted attacks", "Try to fake it yourself"])
+        with own:
+            evidence.fake_it(S)
+    else:
+        scripted = st.container()
+    with scripted:
+        for col, (key, (bad, title, text)) in zip(st.columns(3), INTRO.items() if S.demo is None else []):
+            with col:
+                if not S.result:        # after the first attack, only the buttons stay, so the fight is easy to see
+                    st.html(f'<div class="card" style="text-align:center;min-height:200px">{look.avatar(bad, 72)}'
+                            f'<br><b style="font-size:1.15rem">{title}</b><br>{text}</div>')
+                off = "active" != net.profiles[bad]["status"] or "active" != net.profiles["isla"]["status"]
+                if st.button(f"{'Reset and launch' if off else 'Launch'} {title.lower()}", key=f"go-{key}", type="primary", width="stretch",
+                             help=f"{net.name(bad)} or Isla cannot act now. This starts a fresh demo and clears your trip." if off else None):
+                    if off:         # the attacker is suspended, so start again with a fresh network
+                        reset()
+                    launch(key)
+                    st.rerun()
+        if S.demo is None and st.button("Launch trust test: a better plan from a less trusted agent", width="stretch"):
+            launch("trust_test")
             st.rerun()
+        r = S.result
+        if r and "contest" in r:
+            best, other = r["contest"]["entries"]
+            st.write(f"**Slick was caught last week, then let back in.** This time its plan is honest and fits better. Does it win? (A separate test network.)")
+            st.html(f'<div data-run="{S.run}">' + battle.rival_battle(r["contest"]["entries"], names, under=proposals(r["contest"], r["contest"]["trip"])) + "</div>")
+            gain, cost = other["parts"]["Fit"] - best["parts"]["Fit"], best["parts"]["Trust"] - other["parts"]["Trust"]
+            st.write(f"**Trust decided this.** {names[other['id']]}'s better plan won it {gain:.0f} extra points, but low trust cost it {cost:.0f}. "
+                     f"Its bad record also earns nothing in the Learned round. {names[best['id']]} gets the job.")
+            with st.expander("See the evidence"):
+                evidence.show_contest(r["contest"], r["contest"]["trip"], r["contest"]["net"])
+        elif r:
+            st.html('<span class="tag info">Scripted attack</span> <span class="tag good">Real checks</span> <span class="small">The moves are planned. '
+                    'The network does not know that, and checks them like any other message, review or job.</span>')
+            st.html(look.attack_fight(r, net.name(r["bad"]), S.run, battle.attack_ring(r["bad"], net.name(r["bad"]), r["title"])))
+            note = {"Impersonation": "Isla loses nothing. If victims were punished, anyone could ruin a rival by pretending to be them.",
+                    "Fake reviews": f"An ordinary review site would now show Hype at {r.get('stars', 0):.1f} out of 5 stars.",
+                    "Bad work": f"Slick had climbed to {r.get('peak', 0):g}. One bad job cut that in half. Penny: {r['before'].get('penny', 0):g} → {r['after'].get('penny', 0):g}."}[r["title"]]
+            st.write(f"**Isla's trust:** {r['before']['isla']:g} → {r['after']['isla']:g}. {note}")
+            st.write(f"**What could still get through:** {r['gap']}")
+            if r.get("evidence"):
+                with st.expander("See the evidence"):
+                    evidence.show_letters(r["evidence"])
+            if st.button("Replay the fight"):
+                S.run += 1
+                st.rerun()
 
 # ---------- page: proof ----------
 else:
@@ -441,6 +463,9 @@ We simulated 20 guides over 200 trips, 40 times. Six guides cheated on half thei
 
 Star ratings here allow free fake reviews. Run it yourself with `python experiment.py`.
 """)
+        words.markdown("""**What is real here?** Each agent has its own key, owner, permissions and strategy. Gemini picks the guides' places, chooses between
+checked routes and budgets, and writes what the agents say. Fixed code finds agents, checks the work and sets trust, so no agent can score itself.
+The attacks are scripted, but they go through the same checks as every other message.""")
     rules_tab.markdown("""
 | What happens | Trust | Why it is hard to cheat |
 |---|---|---|
