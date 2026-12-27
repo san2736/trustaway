@@ -77,6 +77,7 @@ Rules:
 - Use only the facts you are given. If you are not sure, leave it out.
 - Never write numbers, not even as words. The app shows all figures next to your line.
 - Never claim you did something that is not in the facts.
+- Never say the traveller likes something they did not choose.
 - Never insult a rival. No emojis and no hashtags.
 - Keep it kind and suitable for children: nothing about death, self-harm, violence, illness, weapons, drugs or alcohol.
 

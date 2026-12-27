@@ -95,7 +95,7 @@ def power(parts):
     return f'<div class="hp">{pieces}</div>'
 
 
-def rival_battle(entries, names, still=False, under=None):
+def rival_battle(entries, names, still=False, under=None, tie=""):
     """Three rounds: Trust, Fit and Learned. Each agent scores its real points, so the higher total always wins."""
     left, right = entries if entries[0]["id"] in ("isla", "atlas", "penny") else entries[::-1]      # same sides every time
     winner = entries[0]
@@ -119,7 +119,7 @@ def rival_battle(entries, names, still=False, under=None):
             words = "level, as neither has a head start"
         out += (f'<div class="call" style="animation: call {ROUND}s {FIRST_HIT + i * ROUND - .3}s"><span>Round {i + 1}, {part}: {words} '
                 f'<b>{left["parts"][part]:.0f} : {right["parts"][part]:.0f}</b></span></div>')
-    out += f'<div class="end" style="animation: pop .5s {LENGTH - .8}s both">{names[winner["id"]]} wins!</div></div></div>'
+    out += f'<div class="end" style="animation: pop .5s {LENGTH - .8}s both">{tie or names[winner["id"]] + ' wins!'}</div></div></div>'
     return out
 
 
@@ -131,7 +131,8 @@ def team_battle(vote, place, names, still=False):
     for i, (who, yes, line) in enumerate(vote["votes"]):
         at = 1 + i * 2
         colour, word = ("#0A5E5A", "KEEP") if yes else ("#B3261E", "CUT")
-        out += (f'<div>{card(who, names[who], enter=i * .4)}<div class="say" style="animation: pop .4s {at + .6}s both">"{escape(line)}"</div>'
+        source = '<span class="tag good">Live Gemini</span>' if who in vote["ai"].get("written_by_ai", []) else '<span class="tag info">Built-in line</span>'
+        out += (f'<div>{card(who, names[who], enter=i * .4)}<div class="say" style="animation: pop .4s {at + .6}s both">{source}<br>"{escape(line)}"</div>'
                 f'<div class="ballot" style="color:{colour};animation: pop .3s {at + 1.7}s both">{word}</div></div>')
     yes = sum(v[1] for v in vote["votes"])
     return out + (f'</div><div class="end" style="margin-top:16px;animation: pop .5s 7.4s both">{max(yes, 3 - yes)} to {min(yes, 3 - yes)}: '

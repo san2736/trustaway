@@ -204,7 +204,7 @@ def show_battle(trip):
     st.write(f"**Who gets the {contest.JOB_TITLES[c['skill']]} job?** {text}")
     if fighting:
         st.html(look.shortlist(c["screening"], net.name))
-        st.html(battle.rival_battle(c["entries"], names, under=proposals(c, trip)))
+        st.html(battle.rival_battle(c["entries"], names, under=proposals(c, trip), tie=contest.tie_break(net, c)))
         if st.button("Skip the fight"):
             S.stage = "pick"
             st.rerun()
@@ -216,7 +216,7 @@ def show_battle(trip):
             hire(trip, best["id"], True)
         if st.button(f"I prefer {names[other['id']]}"):
             hire(trip, other["id"], True)
-    st.html(battle.rival_battle(c["entries"], names, still=True, under=proposals(c, trip)))
+    st.html(battle.rival_battle(c["entries"], names, still=True, under=proposals(c, trip), tie=contest.tie_break(net, c)))
     st.html(look.shortlist(c["screening"], net.name))
     with st.expander("See the evidence"):
         evidence.show_contest(c, trip, net)

@@ -36,6 +36,7 @@ I had the app reviewed several times, the way a judge would, and sent the points
 - Let anyone try to fake a message
 - Let Gemini make real choices for the planners and budget agents too, not only write lines
 - Label clearly what is live AI, what is fixed code and what is a scripted attack
+- Explain who wins a tie, and label which team vote lines Gemini wrote
 - Say that Slick's bad record decided the trust test, not only trust
 - Make the two guides' plans more different, and never let Gemini say I like something I did not choose
 

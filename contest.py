@@ -67,9 +67,20 @@ def contest(net, agents, trip, skill, permission, finder, do_work, check, fit):
         choose(net, trip, entries[0]["id"], by_you=False)
 
 
+def tie_break(net, c):
+    """If the scores are equal, say which rule decided. discover() put the agents in this order: more trust first, then the newer agent."""
+    best, other = c["entries"]
+    if best["total"] != other["total"]:
+        return ""
+    rule = "it has more trust points, counting vouches" if best["trust"] != other["trust"] else "the newer agent goes first in a tie"
+    return f"Tied at {best['total']:g}. {net.name(best['id'])} wins because {rule}."
+
+
 def why_winner(net, trip, c):
     """One plain sentence: which part of the score won it?"""
     best, other = c["entries"]
+    if tie_break(net, c):
+        return tie_break(net, c)
     name, rival = net.name(best["id"]), net.name(other["id"])
     lead = {k: best["parts"][k] - other["parts"][k] for k in best["parts"]}
     top = max(lead, key=lead.get)
@@ -217,7 +228,9 @@ def write_vote(trip):
         answer = ai.ask(f"{about_traveller(trip)} Three travel agents argue about keeping {name} on {ISLANDS[PLACES[id]['island']]['name']}, the priciest place in the plan. " +
                         " ".join(f"{who} is {PERSONAS[who]}, votes to {'keep' if yes else 'cut'} it, and means: {line}" for who, yes, line in votes) +
                         f" Write one funny line under 18 words for each. Each line must clearly match that agent's vote and reason, and may answer the one before. Reply as JSON with these keys: {[v[0] for v in votes]}", record)
-        votes = [(who, yes, (ai.safe(answer.get(who)) if answer else None) or line) for who, yes, line in votes]
+        lines = {who: ai.safe(answer.get(who)) for who, _, _ in votes} if answer else {}
+        votes = [(who, yes, lines.get(who) or line) for who, yes, line in votes]
+        record["written_by_ai"] = [who for who in lines if lines[who]]      # the others use a built-in line
     return {"place": id, "votes": votes, "keep": sum(v[1] for v in votes) >= 2, "overruled": False, "ai": record}
 
 
