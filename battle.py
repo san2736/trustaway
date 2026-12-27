@@ -1,0 +1,134 @@
+"""The card battles. This file only draws them: the scores come from contest.py and attacks.py.
+
+Everything is timed with CSS delays. 'still' shows the end of the battle without any movement.
+"""
+from html import escape
+
+from look import AGENT_COLOURS, FACES, avatar, picture, place_picture
+
+# id: (title on the card, strong colour, special move for the Fit round)
+CARDS = {
+    "isla": ("The Storyteller", "#E0604A", "Hidden Gem Glow"), "blaze": ("The Thrill Seeker", "#D9481C", "Volcano Blast"),
+    "atlas": ("The Navigator", "#0F7C78", "Perfect Timing"), "turbo": ("The Speedster", "#2F6FBF", "Full Throttle"),
+    "penny": ("The Bargain Hunter", "#C98A12", "Coin Storm"), "lux": ("The Connoisseur", "#7B4B94", "Golden View"),
+    "mirage": ("The Impostor", "#56336B", ""), "hype": ("The Show-off", "#D92E68", ""), "slick": ("The Charmer", "#3C3C4C", ""),
+    "network": ("The Guardian", "#0F7C78", ""),
+}
+FIRST_HIT, ROUND = 1.6, 1.9                 # seconds
+LENGTH = FIRST_HIT + 3 * ROUND + 1.2        # how long a whole battle lasts
+
+CSS = """<style>
+.stage {border-radius: 24px; padding: 20px 18px 24px; background: radial-gradient(circle at 50% 35%, #FFF3D6, #FFD39A 55%, #F2936B); overflow: hidden; color: #402A3C;}
+.stage.dark {background: radial-gradient(circle at 50% 35%, #E9E1F4, #B9A6D3 60%, #7B6199);}
+.fighters {display: grid; grid-template-columns: minmax(0, 270px) 70px minmax(0, 270px); justify-content: center; align-items: center; gap: 14px;}
+.trio {display: grid; grid-template-columns: repeat(3, minmax(0, 230px)); justify-content: center; gap: 16px;}
+.fcard {border-radius: 20px; padding: 9px; background: var(--c); box-shadow: 0 10px 24px #402A3C44;}
+.fcard > div {background: #FFFDF8; border-radius: 13px; padding: 10px 12px 12px;}
+.fcard .top {display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; font-size: 1.15rem;}
+.fcard .art {border-radius: 10px; margin: 7px 0; text-align: center; background: repeating-conic-gradient(from 0deg, var(--l) 0 12deg, #fff 12deg 24deg);}
+.fcard .title {font-size: .84rem; font-weight: 700; color: var(--c); text-align: center;}
+.hp {height: 15px; border-radius: 99px; background: #E9DDD0; overflow: hidden; display: flex; margin-top: 7px;}
+.hp i {display: block; height: 100%; flex: none; background: #2E9E6B;} .hp i.hit {background: #C8321F;}
+.versus {width: 70px; height: 70px; line-height: 70px; border-radius: 50%; background: #402A3C; color: #fff; text-align: center; font-weight: 800; font-size: 1.6rem;}
+.calls {position: relative; height: 62px; margin-top: 16px;}
+.call {position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; opacity: 0;}
+.call span {background: #402A3C; color: #fff; border-radius: 14px; padding: 9px 20px; font-size: 1.05rem; text-align: center;}
+.call b {color: #FFD986; white-space: nowrap;}
+.end {text-align: center; font-size: 1.5rem; font-weight: 800; background: #fff; border-radius: 14px; padding: 10px; }
+.say {background: #fff; border-radius: 14px; padding: 9px 13px; margin-top: 10px; min-height: 74px;}
+.ballot {text-align: center; font-weight: 800; border: 3px solid; border-radius: 10px; margin: 10px auto 0; width: 110px; transform: rotate(-5deg); background: #fff;}
+
+@keyframes in-isla {from {opacity: 0; transform: translateY(-120px) rotate(-14deg);} 60% {transform: translateY(12px) rotate(4deg);}}
+@keyframes in-blaze {from {opacity: 0; transform: scale(.1);} 55% {transform: scale(1.22) rotate(5deg);} 75% {transform: scale(.94) rotate(-4deg);}}
+@keyframes in-atlas {from {opacity: 0; transform: translateX(-160px);}}
+@keyframes in-turbo {from {opacity: 0; transform: translateX(700px) skewX(-30deg);} 65% {transform: translateX(-34px) skewX(14deg);}}
+@keyframes in-penny {from {opacity: 0; transform: perspective(700px) rotateY(720deg) scale(.4);}}
+@keyframes in-lux {from {opacity: 0; transform: translateY(70px); filter: brightness(2.4);} 60% {filter: brightness(1.5);}}
+@keyframes in-mirage {0% {opacity: 0; transform: translateX(-30px);} 25% {opacity: .8; transform: translateX(24px);} 40% {opacity: .1;} 60% {opacity: .9; transform: translateX(-12px);} 75% {opacity: .2;}}
+@keyframes in-hype {from {opacity: 0; transform: translateY(-260px);} 50% {transform: translateY(0) scale(1.08, .88);} 70% {transform: translateY(-46px);} 85% {transform: translateY(0) scale(1.04, .94);}}
+@keyframes in-slick {from {opacity: 0; transform: translateX(-260px) rotate(-24deg);} 70% {transform: translateX(16px) rotate(5deg);}}
+@keyframes in-network {from {opacity: 0; transform: scale(1.7);}}
+@keyframes lunge-left {45% {transform: translateX(-70px) rotate(-7deg);}}
+@keyframes lunge-right {45% {transform: translateX(70px) rotate(7deg);}}
+@keyframes shake {20% {transform: translateX(-9px);} 40% {transform: translateX(9px); filter: brightness(1.5) saturate(1.6);} 60% {transform: translateX(-6px);} 80% {transform: translateX(6px);}}
+@keyframes lose-hp {to {width: 0;}}
+@keyframes call {0% {opacity: 0; transform: scale(.6);} 12%, 84% {opacity: 1; transform: none;} 100% {opacity: 0;}}
+@keyframes faint {to {transform: rotate(7deg) translateY(16px); filter: grayscale(.85) opacity(.65);}}
+@keyframes cheer {50% {transform: scale(1.07);}}
+@keyframes pop {from {opacity: 0; transform: scale(.5);}}
+.still * {animation: none !important;} .still .hit, .still .calls .call {display: none !important;} .still .calls {height: auto;}
+.still .fainted {transform: rotate(4deg) translateY(8px); filter: grayscale(.85) opacity(.65);}
+@media (prefers-reduced-motion: reduce) {.stage * {animation: none !important;} .stage .hit, .stage .call {display: none !important;} .fainted {filter: grayscale(.85) opacity(.65);}}
+@media (max-width: 640px) {
+.stage {padding: 14px 8px 16px;} .fighters {grid-template-columns: 1fr 38px 1fr; gap: 5px;} .versus {width: 38px; height: 38px; line-height: 38px; font-size: .95rem;}
+.fcard {padding: 5px; border-radius: 14px;} .fcard > div {padding: 7px;} .fcard .top {font-size: .98rem;} .fcard .title {font-size: .72rem;}
+.fcard .art img {width: 92px !important; height: 92px !important;} .call span {font-size: .9rem; padding: 7px 12px;} .end {font-size: 1.1rem;}
+.trio {gap: 6px;} .trio .art img {width: 74px !important; height: 74px !important;} .say {font-size: .8rem; padding: 7px; min-height: 120px;} .ballot {width: auto; font-size: .9rem;}
+}
+</style>"""
+
+
+def card(id, name, corner="", hp="", moves="", fainted="", enter=0):
+    """One agent card. enter is the delay before it arrives, in its own style. moves is its CSS animation in the fight."""
+    title, colour, _ = CARDS[id]
+    face = picture(f'<svg viewBox="0 0 100 100">{FACES[id]}</svg>', id, "width:128px;height:128px")
+    return (f'<div style="animation: in-{id} 1s {enter}s both"><div style="animation: {moves or "none"}"><div class="{"fainted" if fainted else ""}" style="animation: {fainted or "none"}">'
+            f'<div class="fcard" style="--c:{colour};--l:{AGENT_COLOURS[id]}"><div><div class="top"><span>{escape(name)}</span><span>{corner}</span></div>'
+            f'<div class="art">{face}</div><div class="title">{title}</div>{hp}</div></div></div></div></div>')
+
+
+def health(hits, scale):
+    """A full bar that loses one piece in each round. scale turns score points into health."""
+    pieces = [points * scale for points in hits]
+    bar = f'<i style="width:{max(0, 100 - sum(pieces)):.1f}%"></i>'
+    for i in reversed(range(len(pieces))):
+        bar += f'<i class="hit" style="width:{pieces[i]:.1f}%;background:#2E9E6B;animation: lose-hp .5s {FIRST_HIT + i * ROUND + .55}s forwards"></i>'
+    return f'<div class="hp">{bar}</div>'
+
+
+def rival_battle(entries, names, still=False):
+    """Three rounds: Trust, Fit and Learned. Each agent hits with the points it scored, so the higher score always wins."""
+    left, right = entries if entries[0]["id"] in ("isla", "atlas", "penny") else entries[::-1]      # same sides every time
+    winner = entries[0]
+    scale = 100 / winner["total"]               # the winner's points are exactly enough to finish the loser
+    out = f'<div class="stage {"still" if still else ""}"><div class="fighters">'
+    for me, other, way in [(left, right, "right"), (right, left, "left")]:
+        moves = ", ".join([f"lunge-{way} .5s {FIRST_HIT + i * ROUND + (0 if way == 'right' else .35):.2f}s" for i in range(3)]
+                          + [f"shake .5s {FIRST_HIT + i * ROUND + .6:.2f}s" for i in range(3)]
+                          + ([f"cheer .6s {LENGTH - 1:.2f}s 2"] if me is winner else []))
+        out += card(me["id"], names[me["id"]], f'<span style="animation: pop .4s {LENGTH - .8:.2f}s both">{me["total"]:g}</span>', health(list(other["parts"].values()), scale), moves,
+                    "" if me is winner else f"faint .6s {LENGTH - 1.2:.2f}s forwards", 0 if way == "right" else .4)
+        if way == "right":
+            out += '<div class="versus" style="animation: pop .4s .9s both">VS</div>'
+    out += '</div><div class="calls">'
+    for i, part in enumerate(["Trust", "Fit", "Learned"]):
+        moves = [{"Trust": "Proven Record", "Fit": CARDS[e["id"]][2], "Learned": "Crowd Memory"}[part] for e in (left, right)]
+        words = " vs ".join(dict.fromkeys(moves))
+        out += (f'<div class="call" style="animation: call {ROUND}s {FIRST_HIT + i * ROUND - .3}s"><span>Round {i + 1}, {part}: {words} '
+                f'<b>{left["parts"][part]:.0f} : {right["parts"][part]:.0f}</b></span></div>')
+    out += f'<div class="end" style="animation: pop .5s {LENGTH - .8}s both">{names[winner["id"]]} wins!</div></div></div>'
+    return out
+
+
+def team_battle(vote, place, names, still=False):
+    """The three hired agents argue about one place. Each speaks, then votes."""
+    keep = vote["keep"]
+    out = (f'<div class="stage {"still" if still else ""}"><div style="display:flex;justify-content:center;align-items:center;gap:14px;margin-bottom:12px">'
+           f'{place_picture(place["id"], "width:120px;border-radius:10px;border:3px solid #fff")}<b style="font-size:1.2rem">Is {place["name"]} worth {place["price"]:,} shells?</b></div><div class="trio">')
+    for i, (who, yes, line) in enumerate(vote["votes"]):
+        at = 1 + i * 2
+        colour, word = ("#0A5E5A", "KEEP") if yes else ("#B3261E", "CUT")
+        out += (f'<div>{card(who, names[who], enter=i * .4)}<div class="say" style="animation: pop .4s {at + .6}s both">"{escape(line)}"</div>'
+                f'<div class="ballot" style="color:{colour};animation: pop .3s {at + 1.7}s both">{word}</div></div>')
+    yes = sum(v[1] for v in vote["votes"])
+    return out + (f'</div><div class="end" style="margin-top:16px;animation: pop .5s 7.4s both">{max(yes, 3 - yes)} to {min(yes, 3 - yes)}: '
+                  f'the team {"keeps" if yes >= 2 else "cuts"} it</div></div>')
+
+
+TEAM_LENGTH = 8.2
+
+
+def attack_ring(bad, name, title):
+    """The top of an attack fight: the attacker's card against the network's card."""
+    return (f'<div class="fighters">{card(bad, name)}<div class="versus" style="animation: pop .4s .9s both">VS</div>'
+            f'{card("network", "The network", enter=.4)}</div>')

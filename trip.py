@@ -82,18 +82,6 @@ def build_route(trip, picks, style="atlas"):
     return days
 
 
-def route_with_favourite(trip, picks, style):
-    """If you voted to keep a place and it did not fit, make room by leaving out other places on that island."""
-    days, keep = build_route(trip, picks, style), trip["keep"]
-    while keep and keep not in [s["place"] for d in days for s in d["stops"]]:
-        others = [s["place"] for d in days if d["island"] == PLACES[keep]["island"] for s in d["stops"]]
-        if not others:
-            return build_route(trip, trip["picks"], style)      # it is shut on every day we are there
-        picks = [p for p in picks if p != others[-1]]
-        days = build_route(trip, picks, style)
-    return days
-
-
 def check_route(trip, days):
     problems = []
     if len(days) != trip["days"]:
@@ -141,7 +129,7 @@ def smallest_budget(trip):
     return int(add_up(empty_days, cheapest)["total"] / (1 - SPARE)) + 1
 
 
-def fit_budget(trip, days, keep=None, style="penny"):
+def fit_budget(trip, days, style="penny"):
     """Penny starts with the cheapest beds and keeps 10% spare. Lux starts nicer and keeps only 3%."""
     limit = trip["budget"] * (1 - (0.03 if style == "lux" else SPARE))
     days = [{**d, "stops": list(d["stops"])} for d in days]
@@ -153,11 +141,10 @@ def fit_budget(trip, days, keep=None, style="penny"):
             stays = nicer
     dropped = []
     while add_up(days, stays)["total"] > limit:
-        stops = [(PLACES[s["place"]]["price"], s["place"] != keep, d, s) for d in days for s in d["stops"]]
-        stops = [x for x in stops if x[0] > 0]
+        stops = [(PLACES[s["place"]]["price"], d, s) for d in days for s in d["stops"] if PLACES[s["place"]]["price"]]
         if not stops:
             break
-        _, _, day, stop = max(stops, key=lambda x: (x[1], x[0]))   # the place you voted for goes last
+        _, day, stop = max(stops, key=lambda x: x[0])
         day["stops"].remove(stop)
         dropped.append(PLACES[stop["place"]]["name"])
     upgrades = []
@@ -180,10 +167,12 @@ def check_budget(trip, plan):
 
 
 # ---------- how well does a plan fit this traveller? (0 to 100) ----------
+# vibe, pace and money can be None: the traveller has no preference, so neither rival gets a head start.
 def guide_fit(trip, picks):
     """50 points for your interests, 30 for the kind of trip you want, 20 for good reviews."""
     here = [p for p in PLACES.values() if p["island"] in trip["islands"] and p["closed_day"] != "all"]
-    special = [p["id"] for p in here if (p["interest"] == "thrills" if trip["vibe"] == "Big thrills" else p["gem"])]
+    thrills, gems = [p["id"] for p in here if p["interest"] == "thrills"], [p["id"] for p in here if p["gem"]]
+    special = {"Big thrills": thrills, "Hidden gems": gems}.get(trip["vibe"], thrills + gems)
     matches = [PLACES[p]["interest"] in trip["interests"] or not trip["interests"] for p in picks]
     stars = sum(rating(p) for p in picks) / len(picks)
     return round(50 * sum(matches) / len(picks) + 30 * len(set(special) & set(picks)) / len(special) + 20 * (stars - 3) / 2)
@@ -195,7 +184,7 @@ def stops_per_day(days):
 
 def planner_fit(trip, days):
     """Relaxed travellers want about 2.5 stops a day. Busy ones want about 4."""
-    wanted = 4 if trip["pace"] == "Packed" else 2.5
+    wanted = {"Packed": 4, "Relaxed": 2.5}.get(trip["pace"], 3.3)
     return round(max(0, 100 - 40 * abs(stops_per_day(days) - wanted)))
 
 
@@ -207,16 +196,17 @@ def comfort(plan):
 
 def budget_fit(trip, plan):
     """Savers want money left over. Treat-me travellers want better beds."""
-    if trip["money"] == "Treat me":
-        return round(100 * comfort(plan) / 3)
-    return round(min(100, 400 * (1 - plan["cost"]["total"] / trip["budget"])))
+    treat = 100 * comfort(plan) / 3
+    save = min(100, 400 * (1 - plan["cost"]["total"] / trip["budget"]))
+    return round({"Treat me": treat, "Save": save}.get(trip["money"], (treat + save) / 2))
 
 
-def new_trip(islands, days, budget, interests, start="Fri", use_ai=False, vibe="Hidden gems", pace="Relaxed",
-             money="Save", you_decide=False):
+def new_trip(islands, days, budget, interests, start="Fri", use_ai=False, vibe=None, pace=None,
+             money=None, you_decide=False):
     return {"islands": list(islands), "days": days, "budget": budget, "interests": list(interests), "start": start,
-            "vibe": vibe, "pace": pace, "money": money, "you_decide": you_decide, "use_ai": use_ai, "client": "you",
+            "vibe": vibe, "pace": pace, "money": money, "you_decide": you_decide, "show_battle": use_ai or you_decide, "use_ai": use_ai, "client": "you",
             "ask_for": [],          # agents this client asked for by name
-            "cancelled": [], "keep": None, "team": {}, "job_ids": {}, "counted": False,
+            "cancelled": [], "team": {}, "job_ids": {}, "counted": False,
             "contest": None,        # the contest being decided now
-            "history": [], "chat": [], "posts": []}
+            "vote": None,           # the team vote on the priciest place
+            "history": [], "chat": []}

@@ -45,16 +45,22 @@ def test_every_kind_of_trip_passes_the_checks():
 
 def test_three_agents_finish_one_trip(world):
     net, agents = world
-    trip = c.plan_trip(net, agents, t.new_trip(["melodia", "saveura"], 3, 8000, ["music"]))
+    trip = c.plan_trip(net, agents, t.new_trip(["melodia", "saveura"], 3, 8000, ["music"], vibe="Hidden gems", pace="Relaxed", money="Save"))
     assert trip["team"] == {"guide": "isla", "planner": "atlas", "budget": "penny"}
 
 
-def test_traveller_vote_changes_the_plan(world):
+def test_team_vote_and_overruling(world):
     net, agents = world
-    kept = c.plan_trip(net, agents, t.new_trip(["melodia"], 2, 9000, ["music"]), keep=True)
-    cut = c.plan_trip(net, agents, t.new_trip(["melodia"], 2, 9000, ["music"]), keep=False)
-    places = lambda trip: [s["place"] for d in trip["plan"]["days"] for s in d["stops"]]
-    assert kept["argument"] in places(kept) and cut["argument"] not in places(cut)
+    trip = t.new_trip(["melodia", "saveura"], 3, 9000, ["music"])
+    c.plan_trip(net, agents, trip)
+    vote = trip["vote"]
+    assert len(vote["votes"]) == 3
+    places = [s["place"] for d in trip["plan"]["days"] for s in d["stops"]]
+    assert (vote["place"] in places) == vote["keep"]
+    c.team_vote(net, trip)
+    c.settle_vote(net, agents, trip, False)                     # you can overrule them
+    assert trip["vote"]["place"] not in [s["place"] for d in trip["plan"]["days"] for s in d["stops"]]
+    assert t.check_budget(trip, trip["plan"]) == []
 
 
 def test_impersonation(world):
@@ -120,15 +126,6 @@ def test_ai_cannot_add_a_fake_place(monkeypatch):
     picks, line = c.pick_with_ai(trip, "isla")
     assert picks[0] == "m8" and t.check_picks(trip, picks) == [] and len(picks) == 4
     assert "Atlantis" not in line
-
-
-def test_fight_uses_ai_lines_only_if_complete(monkeypatch, world):
-    net, agents = world
-    trip = t.new_trip(["melodia"], 1, 3000, ["music"], use_ai=True)
-    c.guide_step(net, agents, trip)
-    assert len(trip["fight"]) == 4
-    monkeypatch.setattr(ai, "ask", lambda prompt: {"lines": ["only one"]})
-    assert len(c.fight_lines(trip, "isla")) == 4
 
 
 def test_every_place_has_a_drawing_and_every_open_place_has_reviews():
@@ -205,3 +202,12 @@ def test_network_learns_from_your_choices(world):
         recommended.append(trip["contest"]["entries"][0]["id"])
         c.choose(net, trip, "atlas")
     assert recommended[0] == "turbo" and recommended[-1] == "atlas"
+
+
+def test_no_preference_gives_nobody_a_head_start():
+    from itertools import combinations
+    winners = set()
+    for interests in combinations(INTERESTS, 2):
+        net, agents = attacks.start_network()
+        winners |= set(c.plan_trip(net, agents, t.new_trip(["melodia", "velocita", "luminara"], 4, 12000, interests))["team"].values())
+    assert winners == {"isla", "blaze", "atlas", "turbo", "penny", "lux"}

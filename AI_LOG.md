@@ -17,6 +17,7 @@ AI tool used: Claude.
 - Asked for the disagreement and attacks to be shown as fights
 - Chose to focus on the social part: vouching, trust for each island, less trust for repeat jobs, and an experiment
 - Saw that the agents had no real competition: added rivals Blaze, Turbo and Lux, with the final say left to the traveller
+- Noticed the same three agents were always recommended, and asked for automatic card battles and less on each page
 - Asked for a phone version, drawings of places and place reviews
 
 **What AI got wrong, and what changed**
@@ -30,6 +31,8 @@ AI tool used: Claude.
 - Claimed the network chose agents, when each job had only one honest agent: now two compete
 - In the first contest Isla won 87% of the time and learning barely mattered: rebalanced the scores
 - Expected learning to catch more cheats. The experiment showed no difference, and the app says so
+- The form had Isla's, Atlas's and Penny's strengths already selected, so they kept winning: nothing is selected now
+- Old buttons stayed on screen during battles: fixed with a timer
 - Day plans were too full on day 1 and empty on day 2: now Atlas plans at most 3 stops a day
 
 **An idea of mine that changed**

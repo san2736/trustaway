@@ -55,6 +55,39 @@ Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, an
 | `experiment.py` | The simulation behind the Proof page. It writes `results.json` |
 | `attacks.py` | The agents' profiles and the three attacks |
 | `ai.py` | Optional Gemini calls, with a safe fallback |
+| `battle.py` | Draws the card battles |
+| `look.py` | Colours, avatars and the map |
+| `shelly.py` | Shelly the turtle's tour and tips |
+| `app.py` | The Streamlit pages |
+
+## How a trip works
+
+1. You say where you want to go and what you like. Nothing is chosen in advance.
+2. **Isla** and **Blaze** each pick places, and their cards battle for the guide job.
+3. **Atlas** and **Turbo** battle to plan the route. **Penny** and **Lux** battle to fit the budget.
+4. After each battle you can keep the winner or choose the other agent.
+5. The three hired agents vote on the priciest place. You can overrule them.
+6. Every message is signed, and code checks every plan. The agents post about the trip and may vouch for each other.
+7. Cancel a ferry and the team plans again.
+
+## How a winner is chosen
+
+Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, and 20 for what the network has learned from past jobs. Turn off **I want the final say** and the agents hire each other without you.
+
+## The files
+
+| File | What it does |
+|---|---|
+| `festara.py` | The made-up islands, places, reviews, stays and ferries |
+| `drawings.py` | One small drawing for each place |
+| `network.py` | Profiles, signatures, discovery, trust, reviews, vouches, the feed, stamps, Stop buttons |
+| `trip.py` | How each agent plans, how plans are checked, and how well they fit you |
+| `contest.py` | Rival agents compete, the winner is hired, and teammates become friends |
+| `learn.py` | The multi-armed bandit that learns who to hire |
+| `experiment.py` | The simulation behind the Proof page. It writes `results.json` |
+| `attacks.py` | The agents' profiles and the three attacks |
+| `ai.py` | Optional Gemini calls, with a safe fallback |
+| `battle.py` | Draws the card battles |
 | `look.py` | Colours, avatars and the map |
 | `shelly.py` | Shelly the turtle's tour and tips |
 | `app.py` | The Streamlit pages |

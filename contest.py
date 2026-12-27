@@ -1,9 +1,9 @@
 """Rival agents compete for each job. This file runs the contest, hires the winner and lets the network learn."""
 import ai
-from festara import ISLANDS, PLACES, rating
+from festara import ISLANDS, PLACES, STAYS, rating
 from network import VOUCH_NEEDS
-from trip import (budget_fit, check_budget, check_picks, check_route, comfort, fit_budget, guide_fit,
-                  pick_places, planner_fit, route_with_favourite, stops_per_day)
+from trip import (budget_fit, build_route, check_budget, check_picks, check_route, comfort, fit_budget, guide_fit,
+                  pick_places, planner_fit, stops_per_day)
 
 PERSONAS = {
     "isla": "Isla, a warm, nostalgic and slightly dramatic local guide who loves hidden gems and evenings",
@@ -27,7 +27,6 @@ def contest(net, agents, trip, skill, permission, finder, do_work, check, fit):
     found = [id for id in found if id in trip["ask_for"]] or found      # the client asked for an agent by name
     where = ", ".join(ISLANDS[i]["name"] for i in trip["islands"])
     post = net.post(finder, f"Looking for a {JOB_TITLES[skill]} for {where}.", "job")
-    trip["posts"].append(post)
 
     entries = []
     for id in found:
@@ -58,8 +57,22 @@ def contest(net, agents, trip, skill, permission, finder, do_work, check, fit):
     trip["contest"] = {"skill": skill, "finder": finder, "entries": entries, "post": post, "winner": None}
     net.note(finder, f"Recommends {net.name(entries[0]['id'])} as {JOB_TITLES[skill]}",
              " against ".join(f"{net.name(e['id'])} {e['total']:g}" for e in entries))
-    if not trip["you_decide"] or len(entries) == 1:
+    if not trip["show_battle"] or len(entries) == 1:
         choose(net, trip, entries[0]["id"], by_you=False)
+
+
+def why_winner(net, trip, c):
+    """One plain sentence: which part of the score won it?"""
+    best, other = c["entries"]
+    name, rival = net.name(best["id"]), net.name(other["id"])
+    lead = {k: best["parts"][k] - other["parts"][k] for k in best["parts"]}
+    top = max(lead, key=lead.get)
+    asked = trip[{"guide": "vibe", "planner": "pace", "budget": "money"}[c["skill"]]]
+    if lead[top] < 0.5:
+        return f"It was almost a tie. {name} won by a whisker."
+    return {"Trust": f"{name} has more trust on your islands than {rival}.",
+            "Fit": f'You asked for "{asked}", and {name}\'s plan fits that better.' if asked else f"{name}'s plan fits your interests and budget better.",
+            "Learned": f"{name}'s past jobs went better, and the network remembers."}[top]
 
 
 def choose(net, trip, id, by_you=True):
@@ -82,9 +95,6 @@ def choose(net, trip, id, by_you=True):
     trip["contest"] = None
     trip[RESULT[skill]], trip["team"][skill], trip["job_ids"][skill] = winner["work"], id, job["id"]
     trip["chat"].append({"who": id, "text": winner["line"], "ok": True, "problems": []})
-    if skill == "guide":
-        trip["argument"] = max(trip["picks"], key=lambda p: PLACES[p]["price"])     # the priciest place
-        trip["fight"] = fight_lines(trip, id)
     if skill == "budget" and not trip["counted"]:       # planning again after a storm is still the same trip
         trip["counted"] = True
         social_step(net, trip)
@@ -126,7 +136,7 @@ def guide_step(net, agents, trip):
 
 def route_step(net, agents, trip):
     def work(id):
-        days = route_with_favourite(trip, trip["picks"], id)
+        days = build_route(trip, trip["picks"], id)
         order = " then ".join(dict.fromkeys(ISLANDS[d["island"]]["name"] for d in days))
         facts = f"{order}, with about {stops_per_day(days):.1f} stops a day."
         backup = {"atlas": facts + " A full hour between stops. Nobody runs for a ferry on my watch.",
@@ -138,7 +148,7 @@ def route_step(net, agents, trip):
 
 def budget_step(net, agents, trip):
     def work(id):
-        plan = fit_budget(trip, trip["route"], trip["keep"], id)
+        plan = fit_budget(trip, trip["route"], id)
         facts = f"It comes to {plan['cost']['total']:,} shells out of {trip['budget']:,}."
         if plan["dropped"]:
             facts += f" I cut {', '.join(plan['dropped'])}."
@@ -150,36 +160,52 @@ def budget_step(net, agents, trip):
             lambda plan: check_budget(trip, plan), lambda plan: budget_fit(trip, plan))
 
 
-# ---------- the face-off over the priciest place ----------
-def fight_lines(trip, guide):
-    """The guide and Penny take turns: guide, Penny, guide, Penny."""
-    place = PLACES[trip["argument"]]
-    share = round(100 * place["price"] / trip["budget"])
-    island = ISLANDS[place["island"]]["name"]
-    backup = [f"{place['name']} is the heart of {island}. We cannot skip it!",
-              f"It costs {place['price']:,} shells. That is {share}% of the whole budget!",
-              "In ten years you will remember that day, not the price.",
-              "In ten years I will still remember the price."]
-    if not trip["use_ai"] or guide not in PERSONAS:
-        return backup
-    answer = ai.ask(f"Write a funny, friendly argument for a travel app. A is {PERSONAS[guide]} and wants to keep "
-                    f"{place['name']} on {island}. B is {PERSONAS['penny']} and wants to skip it. It costs "
-                    f"{place['price']} shells, {share}% of the budget. Add no other facts. Four lines in the order "
-                    'A, B, A, B, each under 18 words. Reply as JSON: {"lines": ["", "", "", ""]}')
-    lines = answer.get("lines") if answer else None
-    good = isinstance(lines, list) and len(lines) == 4 and all(isinstance(x, str) and x for x in lines)
-    return lines if good else backup
-
-
-def vote_step(net, trip, keep):
-    """You settle the argument."""
-    place, name = trip["argument"], PLACES[trip["argument"]]["name"]
-    if keep:
-        trip["keep"] = place
+# ---------- the team vote: is the priciest place worth it? ----------
+def team_vote(net, trip):
+    """The three hired agents vote by their own rules. Two votes win."""
+    plan, team = trip["plan"], trip["team"]
+    stops = [(PLACES[s["place"]]["price"], s["place"], d) for d in plan["days"] for s in d["stops"]]
+    if not stops or max(s[0] for s in stops) == 0:
+        return                                          # nothing costs money, so nothing to argue about
+    price, id, day = max(stops, key=lambda s: s[0])
+    name, share = PLACES[id]["name"], round(100 * price / trip["budget"])
+    better_bed = any(stay != max(STAYS[i], key=STAYS[i].get) for i, stay in plan["stays"].items())
+    votes = [(team["guide"], True, {"isla": f"{name}? My heart says yes!", "blaze": f"{name} is LEGENDARY. It stays!"}.get(team["guide"], "Whatever you like, my friends."))]
+    if team["planner"] == "atlas":
+        full = len(day["stops"]) >= 3
+        votes.append(("atlas", not full, "That day already has three stops. We need to breathe." if full else "There is room that day. I approve."))
     else:
-        trip["picks"] = [p for p in trip["picks"] if p != place]
-    trip["kept"] = keep
-    net.note("You", f"Voted to {'keep' if keep else 'skip'} {name}", "Traveller vote", "human")
+        votes.append(("turbo", True, "More stops, more fun. Keep it!"))
+    if team["budget"] == "penny":
+        votes.append(("penny", share <= 10, f"{price:,} shells is {share}% of the budget! No way." if share > 10 else f"Only {share}% of the budget. Fine, I'll allow it."))
+    else:
+        votes.append(("lux", not better_bed, "I would rather spend that on a better view from bed." if better_bed else "The beds are perfect already. Enjoy it, darling."))
+    if trip["use_ai"]:
+        answer = ai.ask(f"Three travel agents argue about keeping {name}, which costs {price} shells. " +
+                        " ".join(f"{who} is {PERSONAS[who]}, votes to {'keep' if yes else 'cut'} it, and means: {line}" for who, yes, line in votes) +
+                        f" Write one funny line under 18 words for each, with no new facts. Reply as JSON with these keys: {[v[0] for v in votes]}")
+        votes = [(who, yes, answer[who] if answer and isinstance(answer.get(who), str) and answer[who] else line) for who, yes, line in votes]
+    trip["vote"] = {"place": id, "votes": votes, "keep": sum(v[1] for v in votes) >= 2, "overruled": False}
+    for who, yes, line in votes:
+        net.note(who, f"Voted to {'keep' if yes else 'cut'} {name}", line)
+
+
+def settle_vote(net, agents, trip, keep):
+    """Carry out the vote. If the place is cut, the same team plans again without it."""
+    vote = trip["vote"]
+    trip["settled"] = True
+    vote["overruled"], vote["keep"] = keep != vote["keep"], keep
+    name = PLACES[vote["place"]]["name"]
+    if vote["overruled"]:
+        net.note("You", f"Overruled the team: {name} is {'kept' if keep else 'cut'}", "Traveller decision", "human")
+    if keep:
+        return
+    trip["picks"] = [p for p in trip["picks"] if p != vote["place"]]
+    trip["route"] = build_route(trip, trip["picks"], trip["team"]["planner"])
+    plan = fit_budget(trip, trip["route"], trip["team"]["budget"])
+    ok, _ = net.receive(agents[trip["team"]["budget"]].write(f"New plan without {name}.", plan), sent_by=trip["team"]["budget"])
+    if ok and not check_budget(trip, plan):
+        trip["plan"] = plan
 
 
 # ---------- after the trip: friends and vouches ----------
@@ -227,10 +253,12 @@ def cancel_ferry(net, trip):
     trip["chat"].append({"who": "storm", "text": f"the ferry between {names} is cancelled. The team must plan again."})
 
 
-def plan_trip(net, agents, trip, keep=False):
+def plan_trip(net, agents, trip):
     """Run every step in one go. The app runs the same steps one at a time."""
     guide_step(net, agents, trip)
-    vote_step(net, trip, keep)
     route_step(net, agents, trip)
     budget_step(net, agents, trip)
+    team_vote(net, trip)
+    if trip["vote"]:
+        settle_vote(net, agents, trip, trip["vote"]["keep"])
     return trip
