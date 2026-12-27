@@ -68,6 +68,7 @@ Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, an
 | `look.py` | Colours, avatars and the map |
 | `shelly.py` | Shelly the turtle's tour and tips |
 | `app.py` | The Streamlit pages |
+| `.github/workflows/wake_up.yml` | Opens the live app every 3 hours, so it does not go to sleep |
 
 ## How a trip works
 
