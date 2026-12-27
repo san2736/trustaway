@@ -19,7 +19,7 @@ st.set_page_config(page_title="Trustaway", page_icon="🐢", layout="wide", init
 st.html(look.CSS)
 st.html(battle.CSS)
 S = st.session_state
-VERSION = 7         # raise this when the app starts storing something new
+VERSION = 8         # raise this when the app starts storing something new
 AFTER = {"guide": "route", "route": "budget", "budget": "clash"}        # which step follows each battle
 STAGE_OF = {"guide": "guide", "planner": "route", "budget": "budget"}
 
@@ -140,9 +140,9 @@ def show_plans(c, trip, label):
 
 def hire(trip, id, by_you):
     skill = trip["contest"]["skill"]
+    S.stage = AFTER[STAGE_OF[skill]]        # first, so a second click cannot hire twice
     try:
         contest.choose(net, trip, id, by_you)
-        S.stage = AFTER[STAGE_OF[skill]]
     except RuntimeError as problem:         # someone stopped this agent during the battle
         S.error, S.failed, S.stage, trip["contest"] = str(problem), STAGE_OF[skill], "halted", None
     st.rerun()
@@ -268,7 +268,7 @@ elif page == shelly.PLAN:
     else:
         if trip["chat"] and trip["chat"][-1]["who"] == "storm":
             st.html(look.bubble(trip["chat"][-1], ""))
-        st.info("The rivals are making their plans...")
+        st.info("Your team is talking it over..." if S.stage == "clash" else "The rivals are making their plans...")
     if S.stage in ("done", "halted") and st.button("Plan a new trip"):
         S.trip, S.stage, S.error = None, None, None
         st.rerun()
@@ -426,8 +426,8 @@ def timer(trip):
 
 if page == shelly.PLAN and S.trip and S.stage in ("guide", "route", "budget", "battle", "clash"):
     trip = S.trip
-    if S.stage == "clash" and not trip["vote"]:
-        contest.team_vote(net, trip)
+    if S.stage == "clash" and not trip["talked"]:
+        contest.team_talk(net, trip)
         if trip["vote"]:
             st.rerun()
     if S.stage == "clash" and (not trip["vote"] or "settled" in trip):      # nothing to argue about, or they already voted

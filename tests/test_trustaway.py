@@ -57,7 +57,7 @@ def test_team_vote_and_overruling(world):
     assert len(vote["votes"]) == 3
     places = [s["place"] for d in trip["plan"]["days"] for s in d["stops"]]
     assert (vote["place"] in places) == vote["keep"]
-    c.team_vote(net, trip)
+    trip["vote"] = c.write_vote(trip)
     c.settle_vote(net, agents, trip, False)                     # you can overrule them
     assert trip["vote"]["place"] not in [s["place"] for d in trip["plan"]["days"] for s in d["stops"]]
     assert t.check_budget(trip, trip["plan"]) == []
@@ -211,3 +211,12 @@ def test_no_preference_gives_nobody_a_head_start():
         net, agents = attacks.start_network()
         winners |= set(c.plan_trip(net, agents, t.new_trip(["melodia", "velocita", "luminara"], 4, 12000, interests))["team"].values())
     assert winners == {"isla", "blaze", "atlas", "turbo", "penny", "lux"}
+
+
+def test_agents_do_not_thank_themselves(monkeypatch, world):
+    net, agents = world
+    trip = t.new_trip(["melodia"], 1, 3000, ["music"], use_ai=True)
+    trip["team"] = {"guide": "blaze", "planner": "turbo", "budget": "lux"}
+    monkeypatch.setattr(ai, "ask", lambda prompt: {"lux": "Thank you, Blaze and Lux!", "turbo": "Zoom! Thanks, Blaze and Lux!"})
+    posts = c.write_posts(net, trip)
+    assert "Turbo" in posts["lux"] and posts["turbo"].startswith("Zoom")

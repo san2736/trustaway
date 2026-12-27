@@ -52,6 +52,7 @@ def start_network():
             c.guide_step(net, agents, practice)
             c.route_step(net, agents, practice)
             c.budget_step(net, agents, practice)
+            c.become_friends(net, practice, c.write_posts(net, practice))
     return net, agents
 
 

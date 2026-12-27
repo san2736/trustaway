@@ -25,7 +25,7 @@ AI tool used: Claude.
 - Missed the early bonus deadline: moved the target to 3 PM
 - The app crashed when a trip had no messages yet: fixed
 - Avatars and the map were invisible, because Streamlit removes raw SVG: now shown as images
-- The first version hid the Isla and Penny argument in a small box: now a full face-off
+- The first version hid the Isla and Penny argument in a small box: changed to a face-off, and later to battles and a team vote
 - The live app crashed for pages left open during an update: they now restart cleanly
 - The first experiment was unfair to star ratings: fixed, and star ratings now do better late on
 - Claimed the network chose agents, when each job had only one honest agent: now two compete
@@ -33,6 +33,8 @@ AI tool used: Claude.
 - Expected learning to catch more cheats. The experiment showed no difference, and the app says so
 - The form had Isla's, Atlas's and Penny's strengths already selected, so they kept winning: nothing is selected now
 - Old buttons stayed on screen during battles: fixed with a timer
+- On the live app, clicking twice while Gemini was writing caused a crash: fixed, and rivals now plan at the same time, so waiting is shorter
+- Gemini made Lux thank herself in a post: the code now rejects that
 - Day plans were too full on day 1 and empty on day 2: now Atlas plans at most 3 stops a day
 
 **An idea of mine that changed**

@@ -1,4 +1,6 @@
 """Rival agents compete for each job. This file runs the contest, hires the winner and lets the network learn."""
+from concurrent.futures import ThreadPoolExecutor
+
 import ai
 from festara import ISLANDS, PLACES, STAYS, rating
 from network import VOUCH_NEEDS
@@ -28,11 +30,13 @@ def contest(net, agents, trip, skill, permission, finder, do_work, check, fit):
     where = ", ".join(ISLANDS[i]["name"] for i in trip["islands"])
     post = net.post(finder, f"Looking for a {JOB_TITLES[skill]} for {where}.", "job")
 
+    with ThreadPoolExecutor() as pool:          # the first two plan at the same time, so you wait half as long
+        early = dict(zip(found[:2], pool.map(do_work, found[:2])))
     entries = []
     for id in found:
         if len(entries) == 2:
             break
-        work, line = do_work(id)
+        work, line = early.get(id) or do_work(id)
         accepted, _ = net.receive(agents[id].write(line, work), sent_by=id)
         if not accepted:
             continue
@@ -95,9 +99,6 @@ def choose(net, trip, id, by_you=True):
     trip["contest"] = None
     trip[RESULT[skill]], trip["team"][skill], trip["job_ids"][skill] = winner["work"], id, job["id"]
     trip["chat"].append({"who": id, "text": winner["line"], "ok": True, "problems": []})
-    if skill == "budget" and not trip["counted"]:       # planning again after a storm is still the same trip
-        trip["counted"] = True
-        social_step(net, trip)
 
 
 # ---------- the three jobs ----------
@@ -161,12 +162,12 @@ def budget_step(net, agents, trip):
 
 
 # ---------- the team vote: is the priciest place worth it? ----------
-def team_vote(net, trip):
-    """The three hired agents vote by their own rules. Two votes win."""
+def write_vote(trip):
+    """The three hired agents vote by their own rules. Two votes win. Returns None if nothing costs money."""
     plan, team = trip["plan"], trip["team"]
     stops = [(PLACES[s["place"]]["price"], s["place"], d) for d in plan["days"] for s in d["stops"]]
     if not stops or max(s[0] for s in stops) == 0:
-        return                                          # nothing costs money, so nothing to argue about
+        return None
     price, id, day = max(stops, key=lambda s: s[0])
     name, share = PLACES[id]["name"], round(100 * price / trip["budget"])
     better_bed = any(stay != max(STAYS[i], key=STAYS[i].get) for i, stay in plan["stays"].items())
@@ -185,9 +186,18 @@ def team_vote(net, trip):
                         " ".join(f"{who} is {PERSONAS[who]}, votes to {'keep' if yes else 'cut'} it, and means: {line}" for who, yes, line in votes) +
                         f" Write one funny line under 18 words for each, with no new facts. Reply as JSON with these keys: {[v[0] for v in votes]}")
         votes = [(who, yes, answer[who] if answer and isinstance(answer.get(who), str) and answer[who] else line) for who, yes, line in votes]
-    trip["vote"] = {"place": id, "votes": votes, "keep": sum(v[1] for v in votes) >= 2, "overruled": False}
-    for who, yes, line in votes:
-        net.note(who, f"Voted to {'keep' if yes else 'cut'} {name}", line)
+    return {"place": id, "votes": votes, "keep": sum(v[1] for v in votes) >= 2, "overruled": False}
+
+
+def team_talk(net, trip):
+    """The team votes and posts about the trip. Gemini writes both at once, and only then is anything saved."""
+    with ThreadPoolExecutor() as pool:
+        vote, posts = pool.submit(write_vote, trip), pool.submit(write_posts, net, trip)
+        vote, posts = vote.result(), posts.result()
+    trip["vote"], trip["talked"] = vote, True
+    for who, yes, line in vote["votes"] if vote else []:
+        net.note(who, f"Voted to {'keep' if yes else 'cut'} {PLACES[vote['place']]['name']}", line)
+    become_friends(net, trip, posts)
 
 
 def settle_vote(net, agents, trip, keep):
@@ -221,18 +231,27 @@ THANKS = {"isla": "Another trip I'll be telling stories about! Thank you, {}.",
           "slick": "Easy work with {}. We should do this again, my friends."}
 
 
-def social_step(net, trip):
-    """Teammates become friends, post about the trip and may vouch for each other."""
+def write_posts(net, trip):
+    """One thank-you post from each teammate."""
     team = list(trip["team"].values())
-    net.finish_together(team)
-    posts = {id: THANKS[id].format(" and ".join(net.name(x) for x in team if x != id)) for id in team}
+    friends = {id: " and ".join(net.name(x) for x in team if x != id) for id in team}
+    posts = {id: THANKS[id].format(friends[id]) for id in team}
     if trip["use_ai"]:
         answer = ai.ask("These travel agents just finished planning a trip together: " + "; ".join(PERSONAS.get(id, id) for id in team)
-                        + ". Write one short social post for each, thanking the other two by name. Add no facts about the trip. "
+                        + ". Write one short social post for each. " + " ".join(f"{net.name(id)} thanks {friends[id]}." for id in team)
+                        + " Add no facts about the trip. "
                         f"Reply as JSON with these keys: {team}")
         for id in team:
-            if answer and isinstance(answer.get(id), str) and answer[id]:
-                posts[id] = answer[id]
+            line = answer.get(id) if answer else None
+            if isinstance(line, str) and line and net.name(id) not in line:      # nobody thanks themselves
+                posts[id] = line
+    return posts
+
+
+def become_friends(net, trip, posts):
+    """Teammates post about the trip, become friends and may vouch for each other."""
+    team = list(trip["team"].values())
+    net.finish_together(team)
     for id in team:
         net.post(id, posts[id])
     for id in team:
@@ -258,7 +277,7 @@ def plan_trip(net, agents, trip):
     guide_step(net, agents, trip)
     route_step(net, agents, trip)
     budget_step(net, agents, trip)
-    team_vote(net, trip)
+    team_talk(net, trip)
     if trip["vote"]:
         settle_vote(net, agents, trip, trip["vote"]["keep"])
     return trip

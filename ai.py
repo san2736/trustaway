@@ -28,7 +28,7 @@ def ask(prompt):
         return None
     try:
         reply = requests.post(
-            URL.format(MODEL), headers={"x-goog-api-key": key}, timeout=15,
+            URL.format(MODEL), headers={"x-goog-api-key": key}, timeout=10,
             json={"contents": [{"parts": [{"text": prompt}]}],
                   "generationConfig": {"responseMimeType": "application/json"}})
         reply.raise_for_status()
