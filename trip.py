@@ -25,10 +25,11 @@ def pick_places(trip, style="isla"):
             return score + 4 * (p["interest"] == "thrills") + p["price"] / 300
         return score + 4 * p["gem"] + (p["opens"] >= 17) - 3 * (p["interest"] == "thrills")
 
+    each = 4 if trip["pace"] == "Packed" else 3         # leaves some places out, so the two guides can differ
     picks = []
     for island, days in nights_per_island(trip).items():
         options = [p for p in PLACES.values() if p["island"] == island and p["closed_day"] != "all"]
-        picks += [p["id"] for p in sorted(options, key=points, reverse=True)[:min(8, 4 * days)]]
+        picks += [p["id"] for p in sorted(options, key=points, reverse=True)[:min(8, max(4, each * days))]]
     return picks
 
 
@@ -239,7 +240,7 @@ def stops_per_day(days):
 
 def planner_fit(trip, days):
     """Relaxed travellers want about 2.5 stops a day. Busy ones want about 4."""
-    wanted = {"Packed": 4, "Relaxed": 2.5}.get(trip["pace"], 3.3)
+    wanted = {"Packed": 4, "Relaxed": 2.5}.get(trip["pace"], 3.2)
     return round(max(0, 100 - 40 * abs(stops_per_day(days) - wanted)))
 
 
@@ -280,7 +281,7 @@ def fit_reason(trip, skill, work):
             parts.append(f"{len(set(special) & set(work))} of {len(special)} {kind[0]}")
         return ", ".join(parts + [f"reviews average {sum(rating(p) for p in work) / len(work):.1f} stars"])
     if skill == "planner":
-        wanted = {"Packed": "about 4", "Relaxed": "about 2.5"}.get(trip["pace"], "about 3.3, as you had no preference")
+        wanted = {"Packed": "about 4", "Relaxed": "about 2.5"}.get(trip["pace"], "about 3.2, as you had no preference")
         return f"{stops_per_day(work):.1f} stops a day, and the aim was {wanted}"
     left = 100 * (1 - work["cost"]["total"] / trip["budget"])
     return f"{left:.0f}% of the budget is left, and the beds score {comfort(work):.1f} out of 3 for comfort"

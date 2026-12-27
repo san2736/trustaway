@@ -115,6 +115,8 @@ def rival_battle(entries, names, still=False, under=None):
     for i, part in enumerate(["Trust", "Fit", "Learned"]):
         moves = [{"Trust": "Proven Record", "Fit": CARDS[e["id"]][2], "Learned": "Crowd Memory"}[part] for e in (left, right)]
         words = " vs ".join(dict.fromkeys(moves))
+        if part == "Learned" and left["parts"][part] == right["parts"][part]:
+            words = "level, as neither has a head start"
         out += (f'<div class="call" style="animation: call {ROUND}s {FIRST_HIT + i * ROUND - .3}s"><span>Round {i + 1}, {part}: {words} '
                 f'<b>{left["parts"][part]:.0f} : {right["parts"][part]:.0f}</b></span></div>')
     out += f'<div class="end" style="animation: pop .5s {LENGTH - .8}s both">{names[winner["id"]]} wins!</div></div></div>'

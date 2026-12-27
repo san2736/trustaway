@@ -135,7 +135,7 @@ def pick_with_ai(trip, id):
                if p["island"] in trip["islands"] and p["closed_day"] != "all"}
     share = ", ".join(f"{sum(PLACES[p]['island'] == i for p in backup)} on {ISLANDS[i]['name']}" for i in trip["islands"])
     answer = ai.ask(f"You are {PERSONAS[id]}. A rival guide wants this job too. Choose {len(backup)} different places: {share}. Use only ids from the "
-                    f"list below. Pick what fits this traveller and your own taste. {about_traveller(trip)} Places (name, island, type, price, stars): "
+                    f"list below. Your rival sees the same list, so make your plan clearly your own. Pick what fits this traveller and your own taste. {about_traveller(trip)} Places (name, island, type, price, stars): "
                     f'{allowed}. Reply as JSON: {{"picks": ["id", ...], "line": "your pitch to the traveller, under 25 words: name one place you picked and say why it suits them"}}', record)
     chosen = answer.get("picks") if answer else None
     if not isinstance(chosen, list):

@@ -13,7 +13,8 @@ from trip import fit_reason
 def label(record):
     """An honest label for one agent's choice."""
     if record.get("model"):
-        return f'<span class="tag good">Live Gemini, {record["seconds"]:.1f} s</span>'
+        note = "" if record.get("own_line") else ", built-in line"
+        return f'<span class="tag good">Live Gemini, {record["seconds"]:.1f} s{note}</span>'
     return '<span class="tag info">Built-in choice, no AI</span>'
 
 
@@ -87,6 +88,8 @@ def fake_it(S):
                                                  ("the signature", lab["letter"]["signature"], signature.strip())] if old != new]
                 isla = net.profiles["isla"]["trust"]
                 ok, why = net.receive(agents["tester"].deliver(letter))
+                if net.profiles["tester"]["status"] == "suspended":
+                    net.set_status("tester", "active", "This is a test account, so you can keep trying")
                 lab["result"] = (ok, why, changed, isla, net.profiles["isla"]["trust"])
                 st.rerun()
             if st.button("Get a new signed message"):

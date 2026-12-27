@@ -227,7 +227,9 @@ def show_battle(trip):
 def show_team_vote(trip):
     vote, place = trip["vote"], PLACES[trip["vote"]["place"]]
     fighting = S.stage == "clash"
-    st.write(f"**{'Your team disagrees!' if len({v[1] for v in vote['votes']}) == 2 else 'Your team agrees.'}** {text}")
+    split = len({v[1] for v in vote["votes"]}) == 2
+    st.write(f"**Your team disagrees!** {text}" if split else
+             f"**Your team agrees.** All three want to {'keep' if vote['keep'] else 'cut'} the priciest place. You can still overrule them.")
     if fighting:
         st.html(battle.team_battle(vote, place, names))
         if st.button("Skip the vote"):
@@ -423,8 +425,9 @@ elif page == shelly.ATTACKS:
             st.write(f"**Slick was caught last week, then let back in.** This time its plan is honest and fits better. Does it win? (A separate test network.)")
             st.html(f'<div data-run="{S.run}">' + battle.rival_battle(r["contest"]["entries"], names, under=proposals(r["contest"], r["contest"]["trip"])) + "</div>")
             gain, cost = other["parts"]["Fit"] - best["parts"]["Fit"], best["parts"]["Trust"] - other["parts"]["Trust"]
-            st.write(f"**Trust decided this.** {names[other['id']]}'s better plan won it {gain:.0f} extra points, but low trust cost it {cost:.0f}. "
-                     f"Its bad record also earns nothing in the Learned round. {names[best['id']]} gets the job.")
+            past = best["parts"]["Learned"] - other["parts"]["Learned"]
+            st.write(f"**{names[other['id']]}'s bad record decided this.** Its better plan won it {gain:.0f} points, "
+                     f"but it lost {cost:.0f} on trust and {past:.0f} on past jobs. {names[best['id']]} gets the job.")
             with st.expander("See the evidence"):
                 evidence.show_contest(r["contest"], r["contest"]["trip"], r["contest"]["net"])
         elif r:

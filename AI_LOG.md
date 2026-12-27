@@ -51,6 +51,8 @@ AI tool used: Claude.
 - Gemini wrote an unkind phrase about money: such words are now rejected
 - On the live app, Gemini picked places on an island that was not in the trip, because our instruction was unclear: it now gets the exact islands and numbers
 - The evidence said "Live Gemini" even when a built-in line had replaced Gemini's: it now says so
+- The app said "trust decided" the test with Slick, but its past jobs cost it even more: the text now gives both
+- The two guides picked almost the same places: they now pick fewer, so their plans differ more. I then rebalanced the route planners
 
 **An idea of mine that changed**
 - I asked if Mirage's penalty could go to Isla. We kept it on Mirage, because otherwise anyone could ruin a rival by pretending to be them.
