@@ -44,6 +44,8 @@ python experiment.py
 python -m pytest -q
 ```
 
+There are nine short tests: one for teamwork, three for the attacks, three for trust and safety, and two for the limits on the AI.
+
 ## How a winner is chosen
 
 Each plan gets a score out of 100: 40 for trust, 40 for how well it fits you, and 20 for what the network has learned from past jobs. The agents hire each other by default. Turn on **I want the final say** to confirm each choice yourself.
