@@ -104,7 +104,15 @@ def choose(net, trip, id, by_you=True):
 # ---------- the three jobs ----------
 def speak(trip, id, job, facts, backup):
     """The code states the facts. The AI only adds personality."""
-    return facts + " " + (ai.catchphrase(PERSONAS[id], job, backup) if trip["use_ai"] else backup)
+    return facts + " " + (ai.catchphrase(PERSONAS[id], about_traveller(trip), job, facts, backup) if trip["use_ai"] else backup)
+
+
+def about_traveller(trip):
+    """What the traveller asked for, in words the AI can use."""
+    wishes = [f"loves {', '.join(trip['interests'])}"] if trip["interests"] else []
+    wishes += [{"Hidden gems": "wants quiet hidden gems", "Big thrills": "wants big thrills", "Relaxed": "wants a relaxed pace",
+                "Packed": "wants busy days", "Save": "wants to save money", "Treat me": "wants to be treated"}[trip[k]] for k in ("vibe", "pace", "money") if trip[k]]
+    return f"The traveller {' and '.join(wishes)}." if wishes else "The traveller is happy with anything."
 
 
 def pick_with_ai(trip, id):
@@ -118,8 +126,8 @@ def pick_with_ai(trip, id):
     allowed = {p["id"]: [p["name"], p["island"], p["interest"], p["price"], rating(p["id"])] for p in PLACES.values()
                if p["island"] in trip["islands"] and p["closed_day"] != "all"}
     answer = ai.ask(f"You are {PERSONAS[id]}. A rival guide wants this job too. Choose {len(backup)} different places, spread over "
-                    f"every island, for a traveller who likes {trip['interests']}. Places (name, island, type, price, stars): "
-                    f'{allowed}. Reply as JSON: {{"picks": ["id", ...], "line": "one friendly sentence under 25 words, without any numbers"}}')
+                    f"every island, that fit this traveller and your own taste. {about_traveller(trip)} Places (name, island, type, price, stars): "
+                    f'{allowed}. Reply as JSON: {{"picks": ["id", ...], "line": "your pitch to the traveller, under 25 words: name one place you picked and say why it suits them"}}')
     chosen = answer.get("picks") if answer else None
     if not isinstance(chosen, list):
         return backup, line
@@ -191,9 +199,9 @@ def write_vote(trip):
     else:
         votes.append(("lux", not better_bed, "I would rather spend that on a better view from bed." if better_bed else "The beds are perfect already. Enjoy it, darling."))
     if trip["use_ai"]:
-        answer = ai.ask(f"Three travel agents argue about keeping {name}, which costs {price} shells. " +
+        answer = ai.ask(f"{about_traveller(trip)} Three travel agents argue about keeping {name} on {ISLANDS[PLACES[id]['island']]['name']}, the priciest place in the plan. " +
                         " ".join(f"{who} is {PERSONAS[who]}, votes to {'keep' if yes else 'cut'} it, and means: {line}" for who, yes, line in votes) +
-                        f" Write one funny line under 18 words for each, with no new facts and no numbers at all. Reply as JSON with these keys: {[v[0] for v in votes]}")
+                        f" Write one funny line under 18 words for each. Each line must clearly match that agent's vote and reason, and may answer the one before. Reply as JSON with these keys: {[v[0] for v in votes]}")
         votes = [(who, yes, (ai.safe(answer.get(who)) if answer else None) or line) for who, yes, line in votes]
     return {"place": id, "votes": votes, "keep": sum(v[1] for v in votes) >= 2, "overruled": False}
 
@@ -281,7 +289,7 @@ def write_posts(net, trip):
     posts = {id: THANKS[id].format(friends[id]) for id in team}
     if trip["use_ai"]:
         answer = ai.ask("These travel agents just finished planning a trip together: " + "; ".join(PERSONAS.get(id, id) for id in team)
-                        + ". Write one short social post for each. " + " ".join(f"{net.name(id)} thanks {friends[id]}." for id in team)
+                        + ". Write one short social post for each, under 25 words, about working as a team. " + " ".join(f"{net.name(id)} thanks {friends[id]}." for id in team)
                         + " Add no facts about the trip and no numbers. "
                         f"Reply as JSON with these keys: {team}")
         for id in team:

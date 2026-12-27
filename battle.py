@@ -62,7 +62,11 @@ CSS = """<style>
 .still * {animation: none !important;} .still .calls .call {display: none !important;} .still .calls {height: auto;}
 .still .fainted {transform: rotate(4deg) translateY(8px); filter: grayscale(.85) opacity(.65);}
 @media (prefers-reduced-motion: reduce) {.stage * {animation: none !important;} .stage .call {display: none !important;} .fainted {filter: grayscale(.85) opacity(.65);}}
+@media (min-width: 1500px) {.fighters {grid-template-columns: minmax(0, 300px) 90px minmax(0, 300px);} .fcard .art img {width: 128px !important; height: 128px !important;} .trio {grid-template-columns: repeat(3, minmax(0, 290px));}}
+@media (max-width: 900px) and (min-width: 641px) {.fighters {grid-template-columns: minmax(0, 210px) 56px minmax(0, 210px);} .versus {width: 56px; height: 56px; line-height: 56px; font-size: 1.2rem;}}
 @media (max-width: 640px) {
+.dark .fighters {grid-template-columns: 1fr 34px 1fr; gap: 6px;} .dark .versus {width: 34px; height: 34px; line-height: 34px; font-size: .85rem;}
+.dark .fcard > div {padding: 6px 7px;} .dark .fcard .top {font-size: .88rem; white-space: nowrap;} .dark .mini {margin-right: 5px;} .dark .mini img {width: 28px !important; height: 28px !important;}
 .stage {padding: 14px 8px 16px;} .fighters {grid-template-columns: 1fr 38px 1fr; gap: 5px;} .versus {width: 38px; height: 38px; line-height: 38px; font-size: .95rem;}
 .fcard {padding: 5px; border-radius: 14px;} .fcard > div {padding: 7px;} .fcard .top {font-size: .98rem;} .fcard .title {font-size: .72rem;}
 .fcard .art img {width: 92px !important; height: 92px !important;} .call span {font-size: .9rem; padding: 7px 12px;} .end {font-size: 1.1rem;}

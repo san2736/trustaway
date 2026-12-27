@@ -13,7 +13,7 @@ streamlit run app.py
 
 No API key is needed. The agents then use built-in choices and lines.
 
-**Optional Gemini voice:** create `.streamlit/secrets.toml` with `GEMINI_API_KEY = "your key"`. This file is in `.gitignore`. Never commit it.
+**Optional Gemini voice:** create `.streamlit/secrets.toml` with `GEMINI_API_KEY = "your key"`. This file is in `.gitignore`. Never commit it. If the first Gemini model fails, a second one is tried, and then the built-in lines. Add `GEMINI_MODEL = "model-name"` to use another model first.
 
 **In a hurry?** Press **Run the 2-minute judge demo** on the first page. It plays a trip and every attack by itself.
 

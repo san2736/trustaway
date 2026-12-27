@@ -13,7 +13,7 @@ ISLAND_COLOURS = {"melodia": "#EC5B45", "saveura": "#E39A1C", "luminara": "#7B4B
 ISLAND_SPOTS = {"melodia": (165, 105), "saveura": (300, 235), "luminara": (440, 90), "velocita": (580, 215)}
 
 CSS = f"""<style>
-.block-container {{max-width: 1120px; padding-top: 4.2rem;}}
+.block-container {{max-width: min(1500px, 94vw); padding-top: 4.2rem;}}
 .hero {{background: linear-gradient(100deg, {CORAL}, #F28A4B 55%, {GOLD}); border-radius: 16px; padding: 8px 20px; color: {INK}; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;}}
 .hero h1 {{color: {INK}; font-size: 1.6rem; margin: 0; padding: 0; line-height: 1.1;}}
 .hero p {{margin: 0; font-size: .95rem; font-weight: 600;}}
@@ -69,6 +69,10 @@ CSS = f"""<style>
 @keyframes slam {{from {{opacity: 0; transform: rotate(-5deg) scale(2.2);}}}}
 @keyframes drain {{from {{width: var(--from);}}}}
 @media (prefers-reduced-motion: reduce) {{.appear, .slam, .drain {{animation: none;}}}}
+@media (min-width: 1800px) {{[data-testid="stMainBlockContainer"] {{zoom: 1.18;}}}}
+@media (min-width: 2400px) {{[data-testid="stMainBlockContainer"] {{zoom: 1.5;}}}}
+@media (max-width: 900px) {{[data-testid="stMain"] button p {{font-size: .88rem; white-space: nowrap;}} [data-testid="stMain"] button {{padding-left: .6rem; padding-right: .6rem;}}}}
+@media (max-width: 430px) {{[data-testid="stButtonGroup"] button {{padding: 0 .45rem;}} [data-testid="stButtonGroup"] button p {{font-size: .82rem;}} [data-testid="stMain"] button p {{white-space: normal;}}}}
 @media (max-width: 640px) {{
 .block-container {{padding: 4rem .8rem 2rem;}}
 .hero {{padding: 10px 18px; border-radius: 16px;}} .hero h1 {{font-size: 1.6rem;}} .hero p {{font-size: .88rem;}}

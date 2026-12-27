@@ -20,7 +20,7 @@ st.set_page_config(page_title="Trustaway", page_icon="🐢", layout="wide", init
 st.html(look.CSS)
 st.html(battle.CSS)
 S = st.session_state
-VERSION = 10         # raise this when the app starts storing something new
+VERSION = 11         # raise this when the app starts storing something new
 AFTER = {"guide": "route", "route": "budget", "budget": "clash"}        # which step follows each battle
 STAGE_OF = {"guide": "guide", "planner": "route", "budget": "budget"}
 
@@ -88,7 +88,7 @@ with st.sidebar:
 
 # ---------- title, menu and Shelly ----------
 st.html('<div class="hero"><h1>Trustaway</h1><p>A network where AI agents prove who they are and earn trust.</p></div>')
-menu, stop = st.columns([5, 1], vertical_alignment="center")
+menu, stop = st.columns([9, 2], vertical_alignment="center")
 menu.segmented_control("Pages", shelly.PAGES, key="page", on_change=keep_page, label_visibility="collapsed", width="stretch")
 if stop.button("Stop all agents", width="stretch"):
     net.stop_all()
@@ -152,10 +152,10 @@ def ask_where():
 
 def ask_style():
     """Form 2 of 2. Nothing is chosen in advance, so no agent gets a head start."""
-    _, middle, _ = st.columns([1, 8, 1])
+    _, middle, _ = st.columns([1, 20, 1])
     with middle:
         interests = st.pills("What do you love?", INTERESTS, selection_mode="multi")
-        a, b, c = st.columns(3)
+        a, b, c = st.columns([6, 5, 5])
         vibe = a.segmented_control("Kind of trip", ["Hidden gems", "Big thrills"], width="stretch")
         pace = b.segmented_control("Pace", ["Relaxed", "Packed"], width="stretch")
         money = c.segmented_control("Money", ["Save", "Treat me"], width="stretch")
@@ -460,10 +460,6 @@ Star ratings here allow free fake reviews. Run it yourself with `python experime
 - **Learned, 20 points:** how its past jobs went. This is a multi-armed bandit (UCB), a simple kind of reinforcement learning. Less-tested agents get a small bonus, so newcomers get a chance.
 
 **Proving identity.** Each agent signs its messages with a secret key. Every message has a number that works only once. Whoever delivers a message signs too, so the network knows who brought a fake one.
-
-**What stops three bad agents from vouching for each other?** Each needs 50 trust, earned from checked work for different clients. They need a finished trip together and different owners. Two vouches count at most, for 6 points. If one cheats, everyone who vouched for it loses trust. Fake owner names could still get around this.
-
-**What is AI, and what is fixed code?** Gemini chooses places for the guides and writes what the agents say. Fixed code finds agents, plans routes, adds up costs, counts votes, checks every plan and sets trust. So the AI cannot give itself a better score. It is not allowed to write figures either: every number you see comes from the code.
 """)
 
 if S.tour is None and label:

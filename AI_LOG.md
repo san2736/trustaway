@@ -44,6 +44,7 @@ AI tool used: Claude.
 - If Gemini forgot an island, the planner would have been punished for the guide's mistake: fixed, and tested with 300 random AI answers
 - A caught cheat still got a bonus for being less tested: removed
 - Practice trips gave some agents a head start in learning: learning now starts equal
+- Gemini's lines were vague: it now gets the traveller's wishes, the facts and clear rules, plus a backup model
 - Day plans were too full on day 1 and empty on day 2: now Atlas plans at most 3 stops a day
 
 **An idea of mine that changed**

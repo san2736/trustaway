@@ -14,7 +14,7 @@ from festara import DAYS, INTERESTS, ISLANDS, PLACES, REVIEWS
 
 @pytest.fixture(autouse=True)
 def no_ai(monkeypatch):
-    monkeypatch.setattr(ai, "get_key", lambda: None)
+    monkeypatch.setattr(ai, "setting", lambda name: None)
 
 
 @pytest.fixture
@@ -334,3 +334,17 @@ def test_random_ai_answers_never_break_a_trip_or_punish_honest_agents(monkeypatc
             c.wrap_up(net, agents, trip)
         assert t.check_budget(trip, trip["plan"]) == []
         assert all(net.profiles[id]["status"] == "active" for id in attacks.GOOD)
+
+
+def test_second_model_steps_in_when_the_first_fails(monkeypatch):
+    tried = []
+
+    class Reply:
+        def __init__(self, model): self.model = model
+        def raise_for_status(self):
+            if "lite" in self.model: raise RuntimeError("free limit reached")
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": '{"line": "Hi"}'}]}}]}
+
+    monkeypatch.setattr(ai, "setting", lambda name: "test-key" if name == "GEMINI_API_KEY" else None)
+    monkeypatch.setattr(ai.requests, "post", lambda url, **rest: tried.append(url) or Reply(url))
+    assert ai.ask("hello") == {"line": "Hi"} and len(tried) == 2 and "gemini-3.5-flash" in ai.STATUS["last"]
