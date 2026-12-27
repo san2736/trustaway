@@ -13,12 +13,16 @@ AI tool used: Claude.
 - Chose the name, country, islands, look and bonus features
 - Asked for deeper personalities and sneakier bad agents
 - Asked for a penalty for wrong work
+- Tested the first version and found it hard to navigate: chose Shelly the turtle as a guide
+- Asked for the disagreement and attacks to be shown as fights
+- Asked for a phone version, drawings of places and place reviews
 
 **What AI got wrong, and what changed**
 - Planned a FastAPI backend we did not need: removed it
 - Missed the early bonus deadline: moved the target to 3 PM
 - The app crashed when a trip had no messages yet: fixed
 - Avatars and the map were invisible, because Streamlit removes raw SVG: now shown as images
+- The first version hid the Isla and Penny argument in a small box: now a full face-off
 - Day plans were too full on day 1 and empty on day 2: now at most 3 stops a day
 
 **An idea of mine that changed**

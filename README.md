@@ -17,7 +17,7 @@ No API key is needed. The agents then use built-in choices and lines.
 
 ## Run the attacks
 
-In the app, open **Attack lab** and press a button. Or use the terminal:
+In the app, open **Attacks** and press a button. Or use the terminal:
 
 ```bash
 python attacks.py impersonation
@@ -36,18 +36,20 @@ python -m pytest -q
 
 | File | What it does |
 |---|---|
-| `festara.py` | The made-up islands, places, stays and ferries |
+| `festara.py` | The made-up islands, places, reviews, stays and ferries |
+| `drawings.py` | One small drawing for each place |
 | `network.py` | Profiles, signatures, discovery, trust, reviews, stamps, Stop buttons |
 | `trip.py` | The three agents' work, and the code that checks it |
 | `attacks.py` | The agents' profiles and the three attacks |
 | `ai.py` | Optional Gemini calls, with a safe fallback |
 | `look.py` | Colours, avatars and the map |
+| `shelly.py` | Shelly the turtle's tour and tips |
 | `app.py` | The Streamlit pages |
 
 ## How a trip works
 
 1. The network finds the best guide. **Isla** picks places.
-2. You settle an argument between Isla and Penny.
+2. Isla and Penny face off over the priciest place, and you pick the winner.
 3. **Atlas** builds the days. **Penny** picks stays and fits the budget.
 4. Every message is signed. Code checks every result before it earns trust.
 5. Cancel a ferry and the team plans again.

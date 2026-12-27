@@ -2,7 +2,7 @@
 from itertools import permutations
 
 import ai
-from festara import DAYS, FERRY_LEAVES, ISLANDS, PLACES, STAYS, clock, ferry, is_open
+from festara import DAYS, FERRY_LEAVES, ISLANDS, PLACES, STAYS, clock, ferry, is_open, rating
 
 GAP = 0.5            # half an hour to get between places
 STOPS_PER_DAY = 3
@@ -23,11 +23,11 @@ def nights_per_island(trip):
 
 
 def pick_places(trip):
-    """Hidden gem first, then places that match your interests, then evening places."""
+    """Hidden gem first, then your interests, good reviews and evening places."""
     picks = []
     for island, days in nights_per_island(trip).items():
         options = [p for p in PLACES.values() if p["island"] == island and p["closed_day"] != "all"]
-        options.sort(key=lambda p: -(5 * p["gem"] + 3 * (p["interest"] in trip["interests"]) + (p["opens"] >= 17)))
+        options.sort(key=lambda p: -(5 * p["gem"] + 3 * (p["interest"] in trip["interests"]) + rating(p["id"]) + (p["opens"] >= 17)))
         picks += [p["id"] for p in options[:3 * days]]
     return picks
 
@@ -35,10 +35,10 @@ def pick_places(trip):
 def pick_with_ai(trip):
     """Gemini may choose the places, but only from the real list. Otherwise use pick_places."""
     backup = pick_places(trip)
-    allowed = {p["id"]: [p["name"], p["island"], p["interest"], p["price"]] for p in PLACES.values()
+    allowed = {p["id"]: [p["name"], p["island"], p["interest"], p["price"], rating(p["id"])] for p in PLACES.values()
                if p["island"] in trip["islands"] and p["closed_day"] != "all"}
     answer = ai.ask(f"You are {PERSONAS['isla']}. Choose {len(backup)} places, spread over every island, for a "
-                    f"traveller who likes {trip['interests']}. Places: {allowed}. Reply as JSON: "
+                    f"traveller who likes {trip['interests']}. Places (name, island, type, price, stars): {allowed}. Reply as JSON: "
                     '{"picks": ["id", ...]}')
     chosen = answer.get("picks") if answer else None
     chosen = [id for id in chosen if id in allowed] if isinstance(chosen, list) else []
@@ -215,6 +215,27 @@ def guide_step(net, agents, trip):
         return picks, line
     trip["picks"] = hire(net, agents, trip, "guide", "choose places", "you", work, lambda w: check_picks(trip, w))
     trip["argument"] = max(trip["picks"], key=lambda id: PLACES[id]["price"])   # the priciest place
+    trip["fight"] = fight_lines(trip, trip["team"]["guide"])
+
+
+def fight_lines(trip, guide):
+    """The guide and Penny take turns: guide, Penny, guide, Penny."""
+    place = PLACES[trip["argument"]]
+    share = round(100 * place["price"] / trip["budget"])
+    island = ISLANDS[place["island"]]["name"]
+    backup = [f"{place['name']} is the heart of {island}. We cannot skip it!",
+              f"It costs {place['price']:,} shells. That is {share}% of the whole budget!",
+              "In ten years you will remember that evening, not the price.",
+              "In ten years I will still remember the price."]
+    if not trip["use_ai"] or guide != "isla":
+        return backup
+    answer = ai.ask(f"Write a funny, friendly argument for a travel app. A is {PERSONAS['isla']} and wants to keep "
+                    f"{place['name']} on {island}. B is {PERSONAS['penny']} and wants to skip it. It costs "
+                    f"{place['price']} shells, {share}% of the budget. Add no other facts. Four lines in the order "
+                    'A, B, A, B, each under 18 words. Reply as JSON: {"lines": ["", "", "", ""]}')
+    lines = answer.get("lines") if answer else None
+    good = isinstance(lines, list) and len(lines) == 4 and all(isinstance(x, str) and x for x in lines)
+    return lines if good else backup
 
 
 def vote_step(net, trip, keep):
@@ -224,6 +245,7 @@ def vote_step(net, trip, keep):
         trip["keep"] = place
     else:
         trip["picks"] = [p for p in trip["picks"] if p != place]
+    trip["kept"] = keep
     net.note("You", f"Voted to {'keep' if keep else 'skip'} {name}", "Traveller vote", "human")
 
 

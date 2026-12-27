@@ -54,6 +54,49 @@ _PLACES = {
 _FIELDS = ["island", "name", "interest", "price", "opens", "closes", "hours", "closed_day", "gem"]
 PLACES = {pid: dict(zip(_FIELDS, row), id=pid) for pid, row in _PLACES.items()}
 
+# Made-up reviews by made-up travellers: (name, stars, words)
+REVIEWS = {
+    "m1": [("Tomas", 5, "I could feel the drums in my teeth. Loved it."), ("Ines", 4, "Stand near the corner for the best view.")],
+    "m2": [("Ravi", 5, "The waves kept time with the band."), ("Greta", 4, "Pricey, but what a night.")],
+    "m3": [("Oona", 4, "You can hum a tune and they find it."), ("Felix", 3, "Small, but charming.")],
+    "m4": [("Noor", 5, "The wind really does whistle."), ("Sam", 5, "Quiet, strange and beautiful.")],
+    "m5": [("Bea", 4, "Good coffee, better records."), ("Ivo", 4, "They let me choose the next song.")],
+    "m6": [("Dina", 5, "I sang badly and everyone cheered."), ("Kofi", 3, "Fun, but the queue is long.")],
+    "m7": [("Lars", 5, "I screamed in tune."), ("Priya", 4, "One minute of pure joy.")],
+    "m8": [("Alma", 4, "Free music and a warm crowd."), ("Theo", 4, "Bring coins for the hat.")],
+    "s1": [("Mina", 5, "I ate at nine stalls. No regrets."), ("Jonas", 5, "Go hungry.")],
+    "s2": [("Hana", 5, "I lost the duel but won the dumplings."), ("Marco", 4, "Loud, messy and delicious.")],
+    "s3": [("Elsie", 4, "My clothes smelled of cinnamon all day."), ("Omar", 4, "A calm walk before lunch.")],
+    "s4": [("Yara", 5, "She gave me seconds without asking."), ("Ben", 5, "Best meal of the whole trip.")],
+    "s5": [("Lucia", 4, "Slow boat, sweet mangoes."), ("Arun", 3, "Nice, but take a hat.")],
+    "s6": [("Dev", 3, "I cried. I would do it again."), ("Kim", 4, "Milk is free. You will need it.")],
+    "s7": [("Nadia", 5, "Smooth jazz and cold cane juice."), ("Paul", 4, "Sit near the saxophone.")],
+    "s8": [("Zoe", 5, "I made a chocolate turtle!"), ("Ali", 4, "You leave with a full box.")],
+    "l1": [("Mei", 5, "Everyone went silent when the lanterns rose."), ("Hugo", 5, "Worth the whole trip.")],
+    "l2": [("Tara", 4, "I watched my lamp being made."), ("Nils", 4, "Lovely light, friendly makers.")],
+    "l3": [("Amara", 5, "Like walking through stars."), ("Leon", 5, "Turn off your phone and look up.")],
+    "l4": [("Rosa", 4, "Many steps, great view."), ("Eli", 3, "The bell is very loud up there.")],
+    "l5": [("Clara", 5, "Dinner above a glowing town."), ("Imran", 4, "Costs a lot, tastes like it.")],
+    "l6": [("Pia", 4, "Two hands told a whole story."), ("Otto", 4, "Sit in the middle row.")],
+    "l7": [("Jae", 4, "My shoes still glow."), ("Fern", 3, "Wear old clothes. Really.")],
+    "l8": [("Malik", 4, "Eggs, boats and sunshine."), ("Ida", 5, "The best way to start a day.")],
+    "v1": [("Nico", 5, "Racing round a volcano. Enough said."), ("Asha", 4, "Short, fast and worth it.")],
+    "v2": [("Bruno", 5, "I got soaked and did not care."), ("Lena", 4, "Bring ear plugs.")],
+    "v3": [("Gus", 4, "Fast food that is actually good."), ("Mira", 4, "Get the pepper skewers.")],
+    "v4": [("Freya", 5, "The lake is bluer than any photo."), ("Karim", 5, "Start early and take water.")],
+    "v5": [("Dario", 4, "Old engines and great stories."), ("Joy", 4, "I sat in a champion's car.")],
+    "v6": [("Vik", 4, "The dance floor hums like a motor."), ("Suki", 3, "Loud, even for a club.")],
+    "v7": [("Carmen", 5, "The whole crowd sang at the finish line."), ("Abel", 4, "Great end to a race day.")],
+    "v8": [("Tess", 5, "Black sand, white waves, zero cost."), ("Ola", 4, "The sand gets hot by noon.")],
+}
+
+
+def rating(id, extra=()):
+    """Average stars for a place. extra holds any reviews written in the app."""
+    stars = [r[1] for r in [*REVIEWS.get(id, []), *extra]]
+    return sum(stars) / len(stars) if stars else 0
+
+
 # Price per night
 STAYS = {
     "melodia": {"Beach Hut": 500, "Encore Hotel": 1100, "Skyline Suite": 2200},

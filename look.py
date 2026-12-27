@@ -2,19 +2,20 @@
 from base64 import b64encode
 from html import escape
 
-from festara import ISLANDS, PLACES, clock
+from drawings import draw
+from festara import ISLANDS, PLACES, REVIEWS, clock, rating
 
 CORAL, TEAL, GOLD, INK, RED = "#EC5B45", "#0F7C78", "#F5B63F", "#402A3C", "#B3261E"
-AGENT_COLOURS = {"isla": "#FFC9B8", "penny": "#FFE29A", "atlas": "#A9DDD6",
+AGENT_COLOURS = {"shelly": "#BFE6D3", "network": "#E2F3EA", "isla": "#FFC9B8", "penny": "#FFE29A", "atlas": "#A9DDD6",
                  "mirage": "#D9C8E8", "hype": "#FFB3C7", "slick": "#C9CEDA"}
 ISLAND_COLOURS = {"melodia": "#EC5B45", "saveura": "#E39A1C", "luminara": "#7B4B94", "velocita": "#0F7C78"}
 ISLAND_SPOTS = {"melodia": (165, 105), "saveura": (300, 235), "luminara": (440, 90), "velocita": (580, 215)}
 
 CSS = f"""<style>
 .block-container {{max-width: 1120px; padding-top: 5rem;}}
-.hero {{background: linear-gradient(100deg, {CORAL}, #F28A4B 55%, {GOLD}); border-radius: 22px; padding: 26px 32px; color: {INK};}}
-.hero h1 {{color: {INK}; font-size: 2.7rem; margin: 0; padding: 0; line-height: 1.1;}}
-.hero p {{margin: 6px 0 0; font-size: 1.08rem; font-weight: 600;}}
+.hero {{background: linear-gradient(100deg, {CORAL}, #F28A4B 55%, {GOLD}); border-radius: 22px; padding: 14px 26px; color: {INK};}}
+.hero h1 {{color: {INK}; font-size: 2.1rem; margin: 0; padding: 0; line-height: 1.1;}}
+.hero p {{margin: 2px 0 0; font-size: 1rem; font-weight: 600;}}
 .card {{background: #fff; border: 1px solid #F0DDC8; border-radius: 16px; padding: 16px 18px; margin-bottom: 10px; color: {INK};}}
 .row {{display: flex; gap: 14px; align-items: flex-start;}}
 .row > div {{flex: 1; min-width: 0;}}
@@ -28,17 +29,65 @@ CSS = f"""<style>
 .info {{background: #FBEBD5; color: #6B4A12;}} .human {{background: #E9DDF2; color: #56336B;}}
 .bar {{background: #F4E6D6; border-radius: 99px; height: 12px; overflow: hidden; margin: 4px 0;}}
 .bar i {{display: block; height: 100%; border-radius: 99px;}}
+.review {{border-top: 1px dashed #F0DDC8; margin-top: 8px; padding-top: 7px; font-size: .92rem;}}
+.totals {{display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;}}
+.totals > div {{background: #fff; border: 1px solid #F0DDC8; border-radius: 14px; padding: 10px 14px;}}
+.totals b {{font-size: 1.45rem;}}
+.middle {{display: flex; flex-direction: column; align-items: center;}}
+.middle img + .vs {{margin-top: -30px; width: 58px; height: 58px; line-height: 58px; font-size: 1.3rem; border: 4px solid #fff; box-sizing: content-box;}}
 .stop {{display: flex; gap: 12px; padding: 6px 0; border-top: 1px dashed #F0DDC8;}}
 .visit {{padding: 8px 0; border-top: 1px dashed #F0DDC8;}}
 .when {{color: {TEAL}; font-weight: 700; font-size: .9rem;}}
 .log {{display: grid; grid-template-columns: 72px 120px 1fr; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #F3E4D3;}}
-@media (max-width: 640px) {{.log {{grid-template-columns: 1fr;}} .hero h1 {{font-size: 2rem;}}}}
+.shelly {{display: flex; gap: 16px; align-items: center; background: #E2F3EA; border-radius: 18px; padding: 12px 20px 12px 14px;}}
+.shelly img, .side img {{flex: none;}}
+.shelly .name {{color: #0A5E5A; font-weight: 800;}}
+.path {{display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0;}}
+.path span {{flex: 1; min-width: 110px; text-align: center; padding: 7px 8px; border-radius: 99px; background: #F7E6D3; font-weight: 700; font-size: .9rem;}}
+.path .past {{background: #DDF1EC; color: #0A5E5A;}}
+.path .now {{background: {INK}; color: #fff;}}
+.arena {{border-radius: 22px; padding: 14px 24px 18px; color: {INK}; background: linear-gradient(100deg, #FFD3C6 0 49.8%, #FFE9AE 50.2%);}}
+.arena.attack {{background: linear-gradient(100deg, #F6C9C3 0 49.8%, #CDEBE4 50.2%);}}
+.ring {{display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; text-align: center;}}
+.ring b {{font-size: 1.35rem; display: block;}}
+.vs {{background: {INK}; color: #fff; border-radius: 50%; width: 74px; height: 74px; line-height: 74px; font-size: 1.7rem; font-weight: 800;}}
+.line {{background: #fff; border-radius: 16px; padding: 8px 16px; margin-top: 8px; width: 62%; font-size: 1.06rem;}}
+.line.right {{margin-left: auto;}}
+.move {{display: grid; grid-template-columns: 1fr 130px 150px; gap: 16px; align-items: center; background: #fff; border-radius: 16px; padding: 12px 18px; margin-top: 10px;}}
+.seal {{text-align: center; font-weight: 800; font-size: 1.12rem; border: 3px solid; border-radius: 10px; padding: 4px 0; transform: rotate(-5deg);}}
+.appear {{animation: appear .45s both;}}
+.slam {{animation: slam .35s both;}}
+.drain {{animation: drain .9s both;}}
+@keyframes appear {{from {{opacity: 0; transform: translateY(12px);}}}}
+@keyframes slam {{from {{opacity: 0; transform: rotate(-5deg) scale(2.2);}}}}
+@keyframes drain {{from {{width: var(--from);}}}}
+@media (prefers-reduced-motion: reduce) {{.appear, .slam, .drain {{animation: none;}}}}
+@media (max-width: 640px) {{
+.block-container {{padding: 4rem .8rem 2rem;}}
+.hero {{padding: 10px 18px; border-radius: 16px;}} .hero h1 {{font-size: 1.6rem;}} .hero p {{font-size: .88rem;}}
+.shelly {{padding: 10px 12px; gap: 10px; align-items: flex-start;}} .shelly img {{width: 54px !important; height: 54px !important;}}
+.path {{gap: 5px; flex-wrap: nowrap;}} .path span {{min-width: 0; flex: 1; font-size: 0; padding: 4px;}}
+.path .now {{flex: none; font-size: .88rem; padding: 6px 14px;}}
+.arena {{padding: 12px;}} .side img {{width: 62px !important; height: 62px !important;}} .side {{font-size: .82rem;}} .ring b {{font-size: 1.05rem;}}
+.line {{width: 90%; font-size: .96rem;}}
+.vs {{width: 48px; height: 48px; line-height: 48px; font-size: 1.1rem;}} .middle img + .vs {{width: 40px; height: 40px; line-height: 40px; font-size: 1rem; margin-top: -20px;}}
+.move {{grid-template-columns: 1fr 1fr; padding: 12px 14px;}} .move > div:first-child {{grid-column: 1 / -1;}} .seal {{font-size: 1rem;}}
+.totals {{grid-template-columns: 1fr 1fr;}}
+.visit {{overflow: hidden;}} .visit img {{float: left; width: 108px !important; margin: 5px 12px 2px 0 !important;}}
+.log {{grid-template-columns: 1fr; gap: 2px;}}
+}}
 </style>"""
 
 EYES = '<circle cx="39" cy="50" r="3.4" fill="#402A3C"/><circle cx="61" cy="50" r="3.4" fill="#402A3C"/>'
 SMILE = '<path d="M40 62 Q50 71 60 62" fill="none" stroke="#402A3C" stroke-width="3" stroke-linecap="round"/>'
 FACE = '<circle cx="50" cy="53" r="25" fill="{}"/>'
 FACES = {
+    "shelly": '<ellipse cx="42" cy="62" rx="31" ry="24" fill="#0F7C78"/><path d="M42 40 L54 50 L50 66 L34 66 L30 50Z" fill="#7CC6A6"/>'
+              '<ellipse cx="42" cy="80" rx="33" ry="6" fill="#F7E3B5"/><ellipse cx="24" cy="86" rx="9" ry="5" fill="#8CCB8A"/><ellipse cx="58" cy="86" rx="9" ry="5" fill="#8CCB8A"/>'
+              '<path d="M64 76 Q70 62 68 50 L84 50 Q86 72 72 80Z" fill="#8CCB8A"/><circle cx="76" cy="42" r="15" fill="#8CCB8A"/>'
+              '<circle cx="71" cy="40" r="3" fill="#402A3C"/><circle cx="83" cy="40" r="3" fill="#402A3C"/><path d="M71 48 Q77 54 83 48" fill="none" stroke="#402A3C" stroke-width="2.6" stroke-linecap="round"/>'
+              '<ellipse cx="76" cy="29" rx="17" ry="4" fill="#F5B63F"/><path d="M67 29 Q68 18 76 18 Q84 18 85 29Z" fill="#F5B63F"/>',
+    "network": '<path d="M50 14 L80 25 V48 Q80 74 50 88 Q20 74 20 48 V25Z" fill="#0F7C78"/><path d="M36 50 L47 61 L66 39" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>',
     "isla": '<path d="M26 36 Q14 60 19 80 Q27 86 34 78 L34 36Z M74 36 Q86 60 81 80 Q73 86 66 78 L66 36Z" fill="#6B3A2E"/>' + FACE.format("#E3A47C") + EYES + SMILE
             + '<ellipse cx="50" cy="34" rx="36" ry="7" fill="#F5B63F"/><path d="M31 33 Q33 13 50 13 Q67 13 69 33Z" fill="#F5B63F"/>'
               '<circle cx="66" cy="29" r="6" fill="#EC5B45"/><circle cx="66" cy="29" r="2" fill="#fff"/>',
@@ -69,6 +118,35 @@ def avatar(id, size=64):
     svg = ('<svg viewBox="0 0 100 100">'
             f'<circle cx="50" cy="50" r="49" fill="{AGENT_COLOURS.get(id, "#F4E6D6")}"/>{FACES.get(id, FACE.format("#E3A47C") + EYES + SMILE)}</svg>')
     return picture(svg, id, f"width:{size}px;height:{size}px")
+
+
+def place_picture(id, style="width:100%;border-radius:12px;display:block"):
+    return picture(draw(PLACES[id]), f"Drawing of {PLACES[id]['name']}", style)
+
+
+def star_text(stars):
+    return f'<span style="color:#8A5A00;font-weight:700">★ {stars:.1f}</span>'
+
+
+def place_card(p, mine):
+    """Drawing, facts and reviews. mine holds reviews written in this app."""
+    shut = p["closed_day"] == "all"
+    price = f'{p["price"]:,} shells' if p["price"] else "Free"
+    hours = f'{clock(p["opens"])} to {clock(p["closes"])}'
+    if not shut and p["closed_day"]:
+        hours += f', closed {p["closed_day"]}'
+    gem = ' <span class="tag info">hidden gem</span>' if p["gem"] else ""
+    reviews = "".join(f'<div class="review"><b>{escape(name)}</b> {"★" * stars}{tag}<br>{escape(words)}</div>'
+                      for name, stars, words, tag in [(*r, ' <span class="tag good">visited</span>') for r in mine]
+                      + [(*r, "") for r in REVIEWS.get(p["id"], [])])
+    top = '<span class="tag bad-tag">shut for repairs</span>' if shut else star_text(rating(p["id"], mine))
+    return (f'<div class="card">{place_picture(p["id"])}<div style="margin-top:10px"><b style="font-size:1.12rem">{p["name"]}</b>{gem}</div>'
+            f'<div>{top} <span class="small">{p["interest"]} · {price}<br>{hours}</span></div>{reviews}</div>')
+
+
+def totals(cost):
+    return '<div class="totals">' + "".join(f'<div><span class="small">{label}</span><br><b>{cost[key]:,}</b> shells</div>' for label, key in
+                                            [("Total", "total"), ("Stays", "stays"), ("Places", "places"), ("Boats", "boats")]) + "</div>"
 
 
 def bar(value, colour=None):
@@ -143,7 +221,8 @@ def day_card(number, day, stay):
         gem = '<span class="tag info">hidden gem</span>' if p["gem"] else ""
         price = f'{p["price"]:,} shells' if p["price"] else "free"
         lines += (f'<div class="visit"><span class="when">{clock(s["start"])} – {clock(s["end"])}</span><br>'
-                  f'<b>{p["name"]}</b><div class="small">{p["interest"]} · {price}</div>{gem}</div>')
+                  f'{place_picture(p["id"], "width:100%;max-width:300px;border-radius:10px;display:block;margin:5px 0")}'
+                  f'<b>{p["name"]}</b> {star_text(rating(p["id"]))}<div class="small">{p["interest"]} · {price}</div>{gem}</div>')
     if not day["stops"]:
         lines += '<div class="stop small">A free day to wander.</div>'
     return (f'<div class="card" style="border-top:6px solid {colour}"><b>Day {number} · {day["day"]} · {ISLANDS[day["island"]]["name"]}</b>'
@@ -157,9 +236,57 @@ def log_rows(entries):
                    f'<span class="small">Why: {escape(e["reason"])}</span></div></div>' for e in entries)
 
 
-def attack_steps(steps):
-    out = ""
-    for what, ok, why in steps:
-        tag = '<span class="tag info">Allowed</span>' if ok else '<span class="tag bad-tag">Blocked</span>'
-        out += f'<div class="stop"><div style="width:84px;flex:none">{tag}</div><div>{escape(what)}<div class="small">{escape(why)}</div></div></div>'
-    return out
+def shelly(text, name="Shelly says"):
+    return f'<div class="shelly">{avatar("shelly", 84)}<div><span class="name">{name}</span><br>{text}</div></div>'
+
+
+def progress(now):
+    """The steps of a trip, with the current one highlighted."""
+    steps = [("guide", "1. Find a guide"), ("vote", "2. The face-off"), ("route", "3. Plan the route"),
+             ("budget", "4. Fit the budget"), ("done", "5. Your trip")]
+    at = [key for key, _ in steps].index(now)
+    kind = lambda i: "past" if i < at else "now" if i == at else ""
+    return '<div class="path">' + "".join(f'<span class="{kind(i)}">{label}</span>' for i, (_, label) in enumerate(steps)) + "</div>"
+
+
+def ring(left, left_name, left_text, right, right_name, right_text, middle=""):
+    return (f'<div class="ring"><div class="side">{avatar(left, 96)}<b>{left_name}</b>{left_text}</div><div class="middle">{middle}<div class="vs">VS</div></div>'
+            f'<div class="side">{avatar(right, 96)}<b>{right_name}</b>{right_text}</div></div>')
+
+
+def face_off(guide, guide_name, place, lines):
+    """The guide on the left, Penny on the right. Lines appear one after another."""
+    out = '<div class="arena">' + ring(guide, guide_name, f"wants to keep {place['name']}",
+                                       "penny", "Penny", f"wants to save {place['price']:,} shells",
+                                       place_picture(place["id"], "width:min(230px,30vw);border-radius:14px;border:4px solid #fff;display:block"))
+    for i, line in enumerate(lines):
+        side, who = ("right", "Penny") if i % 2 else ("", guide_name)
+        out += f'<div class="line appear {side}" style="animation-delay:{0.6 + i * 1.3}s"><b>{who}:</b> {escape(line)}</div>'
+    return out + "</div>"
+
+
+def verdict(guide, guide_name, place, kept):
+    winner, name = (guide, guide_name) if kept else ("penny", "Penny")
+    what = f"{place['name']} stays in the plan." if kept else f"{place['name']} is out, and {place['price']:,} shells are saved."
+    return (f'<div class="card appear" style="border:3px solid {GOLD}"><div class="row" style="align-items:center">{avatar(winner, 60)}'
+            f'<div><b style="font-size:1.25rem">{name} wins the face-off!</b><br>You decided: {what}</div></div></div>')
+
+
+def attack_fight(r, bad_name, run):
+    """Attacker against the network. Each move appears, gets its stamp, then the trust bar moves."""
+    out = f'<div class="arena attack" data-run="{run}">' + ring(r["bad"], bad_name, r["title"], "network", "The network", "checks everything")
+    trust = r["before"][r["bad"]]
+    for i, (what, ok, why, after) in enumerate(r["steps"]):
+        at = 0.5 + i * 1.6
+        colour, word = ("#8A5A00", "ALLOWED") if ok else (RED, "BLOCKED")
+        change = f"{trust:g} → {after:g}" if after != trust else f"{after:g}"
+        bar_colour = TEAL if after >= 45 else GOLD if after >= 30 else RED
+        out += (f'<div class="move appear" style="animation-delay:{at}s"><div><b>Move {i + 1}.</b> {escape(what)}'
+                f'<div class="small">Why: {escape(why)}</div></div>'
+                f'<div class="seal slam" style="color:{colour};animation-delay:{at + .5}s">{word}</div>'
+                f'<div><b>Trust {change}</b><div class="bar"><i class="drain" style="--from:{trust}%;width:{after}%;'
+                f'background:{bar_colour};animation-delay:{at + .8}s"></i></div></div></div>')
+        trust = after
+    end = "is suspended" if r["status"] == "suspended" else f"ends with {trust:g} trust"
+    return out + (f'<div class="card appear" style="margin:14px 0 0;text-align:center;animation-delay:{0.5 + len(r["steps"]) * 1.6}s">'
+                  f'<b style="font-size:1.3rem">The network wins. {bad_name} {end}.</b></div></div>')

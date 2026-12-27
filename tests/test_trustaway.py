@@ -7,7 +7,8 @@ import ai
 import attacks
 import pytest
 import trip as t
-from festara import DAYS, INTERESTS, ISLANDS
+from drawings import draw
+from festara import DAYS, INTERESTS, ISLANDS, PLACES, REVIEWS
 
 
 @pytest.fixture(autouse=True)
@@ -57,7 +58,7 @@ def test_traveller_vote_changes_the_plan(world):
 def test_impersonation(world):
     net, agents = world
     r = attacks.impersonation(net, agents)
-    assert [ok for _, ok, _ in r["steps"]] == [False, False]
+    assert [step[1] for step in r["steps"]] == [False, False]
     assert "key" in r["steps"][0][2] and "already used" in r["steps"][1][2]
     assert r["after"]["isla"] == r["before"]["isla"]      # the victim is not punished
     assert r["status"] == "suspended"
@@ -73,7 +74,7 @@ def test_changed_message_is_rejected(world):
 def test_fake_reviews(world):
     net, agents = world
     r = attacks.fake_reviews(net, agents)
-    assert not any(ok for _, ok, _ in r["steps"])
+    assert not any(step[1] for step in r["steps"])
     assert r["after"]["hype"] < r["before"]["hype"] and r["after"]["isla"] == r["before"]["isla"]
 
 
@@ -113,3 +114,20 @@ def test_ai_cannot_add_a_fake_place(monkeypatch):
     trip = t.new_trip(["melodia"], 2, 9000, ["music"])
     picks = t.pick_with_ai(trip)
     assert picks[0] == "m8" and t.check_picks(trip, picks) == [] and len(picks) == 6
+
+
+def test_fight_uses_ai_lines_only_if_complete(monkeypatch, world):
+    net, agents = world
+    trip = t.new_trip(["melodia"], 1, 3000, ["music"], use_ai=True)
+    t.guide_step(net, agents, trip)
+    assert len(trip["fight"]) == 4
+    monkeypatch.setattr(ai, "ask", lambda prompt: {"lines": ["only one"]})
+    assert len(t.fight_lines(trip, "isla")) == 4
+
+
+def test_every_place_has_a_drawing_and_every_open_place_has_reviews():
+    from xml.dom.minidom import parseString
+    for id, place in PLACES.items():
+        parseString(draw(place))
+        assert place["closed_day"] == "all" or len(REVIEWS[id]) == 2
+    assert len({draw(p) for p in PLACES.values()}) == len(PLACES)

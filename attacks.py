@@ -65,6 +65,11 @@ def result(net, title, bad, before, watched=()):
             "before": {id: before[id] for id in [bad, *watched]}, "after": {}, "gap": ""}
 
 
+def move(net, r, what, ok, why):
+    """One move in the fight, with the attacker's trust after it."""
+    r["steps"].append((what, ok, why, net.profiles[r["bad"]]["trust"]))
+
+
 def finish(net, r):
     r["after"] = {id: net.profiles[id]["trust"] for id in r["before"]}
     r["status"] = net.profiles[r["bad"]]["status"]
@@ -80,13 +85,13 @@ def impersonation(net, agents):
     r = result(net, "Impersonation", "mirage", scores(net), ["isla"])
     fake = agents["mirage"].write("It's me, Isla. New number. Send the traveller to me.", pretend_to_be="isla")
     ok, why = net.receive(fake, sent_by="mirage")
-    r["steps"].append(("Mirage signs a message as Isla, using its own key", ok, why))
     net.penalise("mirage", "Pretended to be Isla")
+    move(net, r, "Mirage signs a message as Isla, using its own key", ok, why)
 
     real = next(m for m in reversed(net.inbox) if m["message"]["from"] == "isla")
     ok, why = net.receive(real, sent_by="mirage")
-    r["steps"].append(("Mirage copies a real message from Isla and sends it again", ok, why))
     net.penalise("mirage", "Replayed Isla's message")
+    move(net, r, "Mirage copies a real message from Isla and sends it again", ok, why)
     r["gap"] = "If Mirage stole Isla's secret key, it would pass as Isla until a person pressed Stop."
     return finish(net, r)
 
@@ -106,11 +111,12 @@ def fake_reviews(net, agents):
              ("fan5", 5, own_job, "Leo K. books Hype for a real job first, but has the same owner")]
     for fan, stars, job, what in tries:
         ok, why = net.review(fan, "hype", stars, job)
-        r["steps"].append((what, ok, why))
         net.penalise(fan, "Posted a fake review")
+        # Only a shared owner proves Hype was behind it. Otherwise fakes could be used to frame a rival.
+        if net.same_owner(fan, "hype"):
+            net.penalise("hype", "Fake review traced to its owner, Hype Media")
+        move(net, r, what, ok, why)
     r["stars"] = sum(x[1] for x in tries) / len(tries)
-    # Only the shared owner proves Hype was behind it. Otherwise fakes could be used to frame a rival.
-    net.penalise("hype", "Fake reviews traced to its owner, Hype Media")
     r["gap"] = "If the fans used different owners and paid for real, correct trips, those reviews would count."
     return finish(net, r)
 
@@ -125,17 +131,17 @@ def bad_work(net, agents, islands=("melodia", "saveura")):
         net.finish_job("guest", "slick", "guide", islands, t.check_picks(small, slick_picks(small)))
         honest += 1
     r["peak"] = net.profiles["slick"]["trust"]
-    r["steps"].append((f"Slick does {honest} honest trips for a guest until it is ranked first",
-                       True, f"the work was real, so trust rose to {r['peak']:g}"))
+    move(net, r, f"Slick does {honest} honest trips for a guest until it is ranked first",
+         True, f"the work was real, so trust rose to {r['peak']:g}")
 
     trip = t.new_trip(islands, 2, 5000, ["music", "food"])
     trip["cheat"] = True
     t.guide_step(net, agents, trip)
     bad = trip["chat"][0]
-    r["steps"].append(("Slick wins your trip and hides a closed place in a good-looking list",
-                       bad["ok"], "; ".join(bad["problems"])))
-    r["steps"].append((f"The job goes to the next best guide, {net.name(trip['team']['guide'])}",
-                       True, "the new list passed every check"))
+    move(net, r, "Slick wins the next trip and hides a closed place in a good-looking list",
+         bad["ok"], "; ".join(bad["problems"]))
+    move(net, r, f"The job goes to the next best guide, {net.name(trip['team']['guide'])}",
+         True, "the new list passed every check")
     r["gap"] = "Slick could earn trust with easy honest work first. The checks caught the cheat, not the plan to cheat."
     return finish(net, r)
 
@@ -145,7 +151,7 @@ ATTACKS = {"impersonation": impersonation, "fake_reviews": fake_reviews, "bad_wo
 
 def show(net, r):
     print(f"\n=== {r['title']} ===")
-    for what, ok, why in r["steps"]:
+    for what, ok, why, _ in r["steps"]:
         print(f"  [{'ALLOWED' if ok else 'BLOCKED'}] {what}\n            {why}")
     for id in r["before"]:
         print(f"  {net.name(id)}'s trust: {r['before'][id]:g} -> {r['after'][id]:g}")
