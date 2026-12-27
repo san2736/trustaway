@@ -1,0 +1,40 @@
+name: Wake up the app
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"      # every 3 hours, at 17 minutes past
+  workflow_dispatch:            # adds a "Run workflow" button
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install a browser
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Open the app, and press the wake-up button if it is asleep
+        env:
+          APP: https://trustawaypyaznwjyd77nmc6xrk3gp5.streamlit.app
+        shell: python
+        run: |
+          import os
+          from playwright.sync_api import sync_playwright
+
+          with sync_playwright() as p:
+              page = p.chromium.launch().new_page()
+              page.goto(os.environ["APP"], timeout=60000)
+              pressed = False
+              for _ in range(60):                 # wait up to 5 minutes
+                  page.wait_for_timeout(5000)
+                  if any(f.get_by_text("A network where AI agents prove").count() for f in page.frames):
+                      print("The app is awake.")
+                      break
+                  button = page.get_by_role("button", name="get this app back up")
+                  if button.count() and not pressed:
+                      button.first.click()
+                      pressed = True
+                      print("It was asleep. Pressed the wake-up button.")
+              else:
+                  raise SystemExit("The app did not open.")
