@@ -33,7 +33,7 @@
 
 *What I asked for after reviews*
 
-I had the app reviewed several times, and sent the points back to be fixed.
+I reviewed the app myself and with Claude, then had the issues fixed.
 - Show evidence, not claims: both plans, Gemini's real reply, the signature and the sum behind each score
 - Let anyone try to fake a message
 - Let Gemini make real choices for the planners and budget agents too, not only write lines
