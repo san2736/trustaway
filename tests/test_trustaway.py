@@ -1,4 +1,4 @@
-"""Nine short tests: one for each promise the project makes. Run them with: python -m pytest -q"""
+"""Ten short tests: one for each promise the project makes. Run them with: python -m pytest -q"""
 import os
 import sys
 
@@ -53,6 +53,15 @@ def test_changed_message_is_rejected(world):
     letter["message"]["text"] = "Meet at midnight"
     accepted, reason = net.receive(agents["isla"].deliver(letter))
     assert not accepted
+
+
+def test_isla_is_not_blamed_if_someone_changes_her_delivery(world):
+    net, agents = world
+    before = net.profiles["isla"]["trust"]
+    delivery = agents["isla"].deliver(agents["isla"].write("Meet at noon"))
+    delivery["letter"]["message"]["text"] = "Meet at midnight"          # someone else changes it on the way
+    accepted, reason = net.receive(delivery)
+    assert not accepted and net.profiles["isla"]["trust"] == before
 
 
 def test_repeat_jobs_for_one_client_earn_less(world):
