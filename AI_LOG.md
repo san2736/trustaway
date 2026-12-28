@@ -29,11 +29,11 @@
 - The fights were not clear and there was too much on one page: I asked for automatic card battles, for good agents too
 - I removed two answers from the Rules page that I should explain myself
 - Streamlit puts quiet apps to sleep: I asked for a GitHub Action that opens the app every 3 hours and wakes it up
-- I cut the tests from 37 to 9, so I can explain every one
+- I cut the tests from 37 to 10, so I can explain every one
 
 *What I asked for after reviews*
 
-I had the app reviewed several times, the way a judge would, and sent the points back to be fixed.
+I had the app reviewed several times, and sent the points back to be fixed.
 - Show evidence, not claims: both plans, Gemini's real reply, the signature and the sum behind each score
 - Let anyone try to fake a message
 - Let Gemini make real choices for the planners and budget agents too, not only write lines
@@ -49,6 +49,7 @@ I had the app reviewed several times, the way a judge would, and sent the points
 - Agents earned trust before the final trip was checked: now trust comes only at the end
 - Gemini wrote wrong figures: now only the code writes numbers
 - Gemini picked places on islands I had not chosen: now it gets the exact islands
+- The code for signing deliveries had a hole: if someone changed a message Isla had delivered, Isla was punished for it. A review found this. The signature now covers the whole message, and a test checks it
 - Some Gemini calls hung: the app now asks again, and says when it uses a built-in choice
 
 **An idea of mine that we dropped**
