@@ -35,8 +35,8 @@ class Agent:
         return {"message": message, "signature": self.key.sign(to_bytes(message)).hex()}
 
     def deliver(self, letter):
-        """Hand a letter to the network. The one who delivers it signs too, so we always know who brought it."""
-        return {"letter": letter, "carrier": self.id, "proof": self.key.sign(letter["signature"].encode()).hex()}
+        """Hand a letter to the network. The one who delivers it signs the whole letter too, so we always know who brought it."""
+        return {"letter": letter, "carrier": self.id, "proof": self.key.sign(to_bytes(letter)).hex()}
 
 
 class Network:
@@ -79,7 +79,7 @@ class Network:
         letter, carrier = delivery["letter"], delivery["carrier"]
         message = letter["message"]
         claimed = message["from"]
-        if carrier not in self.profiles or not self.check(carrier, letter["signature"].encode(), delivery["proof"]):
+        if carrier not in self.profiles or not self.check(carrier, to_bytes(letter), delivery["proof"]):
             self.note("network", "Delivery refused", "We could not prove who delivered it, so nobody is blamed", "bad")
             return False, "unknown carrier"
 
