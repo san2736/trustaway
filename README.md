@@ -44,7 +44,7 @@ python experiment.py
 python -m pytest -q
 ```
 
-There are nine short tests: one for teamwork, three for the attacks, three for trust and safety, and two for the limits on the AI.
+There are ten short tests: one for teamwork, three for the attacks, four for trust and safety, and two for the limits on the AI.
 
 ## How a winner is chosen
 
